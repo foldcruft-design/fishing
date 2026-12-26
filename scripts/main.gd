@@ -12,6 +12,7 @@ var ui:CanvasLayer
 var audio:Node
 var quality:=1
 var session:=false
+var session_start_count:=0
 var yaw:=0.
 var pitch:=-.155
 var selected:=false
@@ -27,7 +28,11 @@ var last_state:=-1
 var toast_until:=0.
 var camera_drag:=false
 var hour:=-1.
-var previous_speed:=0.
+var marker_tap:=-10.
+var pressed_at:=0.
+var swiped:=false
+var press_pitch:=0.
+var press_yaw:=0.
 
 func _ready() -> void:
 	Engine.max_fps=60
@@ -47,7 +52,9 @@ func start_session(id:int,peg:=1) -> void:
 	if is_instance_valid(world):
 		remove_child(world)
 		world.queue_free()
-	sim.reset()
+	sim.reset_session()
+	session_start_count=sim.total
+	sim.hour=hour
 	sim.location=id
 	world=World.new()
 	add_child(world)
@@ -62,7 +69,7 @@ func start_session(id:int,peg:=1) -> void:
 	session=true
 	relocate(peg)
 	ui.resume()
-	tell("Коснись воды, чтобы поставить маркер. Свайпом меняй обзор.")
+	tell("Коснись воды, затем дважды нажми на метку.")
 
 func relocate(peg:int) -> void:
 	if sim.state!=sim.State.READY:return
@@ -100,7 +107,21 @@ func tell(msg:String) -> void:
 func edge() -> Vector3:
 	return Vector3(world.foot.x,.035,world.shore(world.foot.x)-.08)
 
+func tap_water(p:Vector2) -> void:
+	if sim.state!=sim.State.READY:return
+	if selected and not world.camera.is_position_behind(aim):
+		var delta:Vector2=p-world.camera.unproject_position(aim)
+		var offset:Vector2=ui.hud.get_global_transform_with_canvas().affine_inverse().basis_xform(delta)
+		if offset.length()<46. or (absf(offset.x)<74. and offset.y>=-87. and offset.y<0.):
+			if clock-marker_tap<=.42:
+				marker_tap=-10.
+				cast()
+			else:marker_tap=clock
+			return
+	pick(p)
+
 func pick(p:Vector2) -> bool:
+	marker_tap=-10.
 	if sim.state!=sim.State.READY:return false
 	selected=false
 	var ray:Vector3=world.camera.project_ray_normal(p)
@@ -221,8 +242,7 @@ func _unhandled_input(e:InputEvent) -> void:
 	if e is InputEventKey and e.pressed and not e.echo:
 		if e.keycode==KEY_ESCAPE:ui.back()
 		elif session and ui.current_modal=="":
-			if e.keycode==KEY_SPACE:cast()
-			if e.keycode==KEY_E:sim.twitch()
+			if e.keycode==KEY_E:sim.hook()
 	if not session or ui.current_modal!="" or e.device==InputEvent.DEVICE_ID_EMULATION:return
 	var mobile:=e is InputEventScreenTouch or e is InputEventScreenDrag
 	if not mobile and not (e is InputEventMouseMotion or e is InputEventMouseButton):return
@@ -232,22 +252,32 @@ func _unhandled_input(e:InputEvent) -> void:
 		if e.pressed and touch==-1:
 			touch=id
 			press=e.position
+			pressed_at=clock
+			swiped=false
+			press_pitch=pitch
+			press_yaw=yaw
 			travel=0.
 		elif not e.pressed and touch==id:
 			touch=-1
-			if travel<12.:
+			if travel<12. and not e.canceled and clock-pressed_at<.48:
 				if sim.active():sim.twitch()
-				else:pick(e.position)
+				else:tap_water(e.position)
 	elif touch==id:
+		if swiped:return
 		travel+=e.relative.length()
-		if travel>12.:
+		var delta:Vector2=e.position-press
+		if sim.active() and -delta.y>58. and absf(delta.x)<-delta.y*.68 and clock-pressed_at<.32:
+			swiped=true
+			yaw=press_yaw
+			pitch=press_pitch
+			if sim.state==sim.State.BITE:sim.hook()
+			else:sim.twitch()
+		elif travel>12.:
 			yaw=wrapf(yaw-e.relative.x*.0034,-PI,PI)
 			pitch=clampf(pitch-e.relative.y*.0028,-1.05,.63)
-			if sim.active() and press.y-e.position.y>62.:
-				sim.twitch()
-				press=e.position
 
 func _notification(what:int) -> void:
+	if what==NOTIFICATION_WM_GO_BACK_REQUEST and is_instance_valid(ui):ui.back()
 	if what==NOTIFICATION_APPLICATION_PAUSED or what==NOTIFICATION_WM_CLOSE_REQUEST:
 		sim.save()
 		if session and ui.current_modal=="":ui.show_pause()

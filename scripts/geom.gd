@@ -79,11 +79,14 @@ static func loft(points:Array, radii:Array, sides:=16) -> ArrayMesh:
 	var st:=SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var rings:Array[PackedVector3Array]=[]
+	var axis:=Vector3.ZERO
 	for i in range(points.size()):
 		var p:Vector3=points[i]
 		var tangent:Vector3=(points[mini(i+1,points.size()-1)]-points[maxi(i-1,0)]).normalized()
 		var up:=Vector3.UP if absf(tangent.dot(Vector3.UP))<0.92 else Vector3.FORWARD
-		var b:=tangent.cross(up).normalized()
+		if i==0:axis=tangent.cross(up).normalized()
+		var b:=axis.slide(tangent).normalized()
+		axis=b
 		var c:=b.cross(tangent).normalized()
 		var r:Vector2=radii[i] if radii[i] is Vector2 else Vector2.ONE*float(radii[i])
 		var ring_vertices:=PackedVector3Array()
@@ -93,7 +96,7 @@ static func loft(points:Array, radii:Array, sides:=16) -> ArrayMesh:
 		rings.append(ring_vertices)
 	for i in range(points.size()-1):
 		for j in range(sides):
-			for pair in [[i,j],[i+1,j],[i,j+1],[i,j+1],[i+1,j],[i+1,j+1]]:
+			for pair in [[i,j],[i,j+1],[i+1,j],[i,j+1],[i+1,j+1],[i+1,j]]:
 				st.set_uv(Vector2(float(pair[1])/sides,float(pair[0])/(points.size()-1)))
 				st.add_vertex(rings[pair[0]][pair[1]])
 	st.index()

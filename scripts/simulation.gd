@@ -50,6 +50,32 @@ var shoreline:Callable
 var last_cast:=0.
 var last_pull:=0.
 var play_time:=0.
+var hour:=-1.
+var strike_time:=1.
+var pressure:=0.
+var memory:=[]
+var casts:=0
+var bites:=0
+var missed:=0
+
+func reset_session() -> void:
+	reset()
+	memory.clear()
+	casts=0
+	bites=0
+	missed=0
+	play_time=0.
+
+func sample_bite() -> float:
+	# Survival probability exp(-integrated hazard), including empty retrieves.
+	return -log(maxf(.000001,1.-rng.randf()))
+
+func pressure_at(p:Vector3) -> float:
+	var crowd:=0.
+	for e in memory:
+		crowd+=exp(-p.distance_squared_to(e[0])/38.-(play_time-float(e[1]))/90.)
+	return 1./(1.+crowd*.56)
+
 
 func _init() -> void:
 	rng.randomize()
@@ -89,7 +115,11 @@ func cast(tip:Vector3,aim:Vector3,edge:Vector3) -> bool:
 	bottom=depth_at(mark)
 	pending=0.
 	lateral=0.
-	trigger=rng.randf_range(3.,7.5)
+	trigger=sample_bite()
+	pressure=pressure_at(mark)
+	memory.push_back([mark,play_time])
+	if memory.size()>12:memory.pop_front()
+	casts+=1
 	interest=0.
 	speed=0.
 	jerk=0.
@@ -115,17 +145,25 @@ func wind(radians:float) -> void:
 	var n:=radians/TAU*gain
 	turns+=n
 	pending+=n*float(C.REELS[reel].pick)
-	if state==State.BITE and elapsed>.09 and pending>.045:hook()
+
 
 func twitch() -> void:
-	if state==State.BITE:hook()
-	elif state==State.RETRIEVE:
+	if state==State.RETRIEVE:
 		jerk=1.
 		depth=maxf(0.,depth-.32)
 	elif state==State.FIGHT:jerk=.7
 
+func miss() -> void:
+	missed+=1
+	state=State.RETRIEVE
+	elapsed=0.
+	interest=0.
+	trigger=sample_bite()+.06
+	pressure*=.28
+	notice.emit("Рыба выплюнула приманку. Продолжай проводку.")
+
 func hook() -> void:
-	if state!=State.BITE:return
+	if state!=State.BITE or elapsed>strike_time:return
 	state=State.FIGHT
 	elapsed=0.
 	tension=.32
@@ -156,9 +194,11 @@ func choose_fish() -> void:
 	var f:Dictionary=C.FISH[fish_id]
 	fish_weight=lerpf(f.min,f.max,pow(rng.randf(),2.1))
 	state=State.BITE
+	bites+=1
+	strike_time=rng.randf_range(.85,1.42)*(.91 if fish_id in [2,5] else 1.08)
 	elapsed=0.
 	bite.emit()
-	notice.emit("Удар! Крути катушку или взмахни вверх.")
+	notice.emit("Удар! Смахни вверх или нажми «Подсечь».")
 
 func reset() -> void:
 	state=State.READY
@@ -209,7 +249,7 @@ func step(dt:float) -> void:
 		var resistance:=force*(.17+.59*rush)+current*.07
 		var clutch:=.16+drag*.86
 		var slip:=maxf(0.,resistance-clutch)
-		var strain:=.11+minf(resistance,clutch)+speed*(.064+.073*drag)+jerk*.16
+		var strain:=minf(.11+resistance+speed*(.064+.073*drag)+jerk*.16,clutch+.08+jerk*.08)
 		tension=lerpf(tension,strain,1.-exp(-dt*7.))
 		fatigue=maxf(.075,fatigue-dt*(.014+.021*speed+.017*rush))
 		overload=maxf(0.,overload+dt*(1. if tension>.94+(1.-float(C.RODS[rod].flex))*.15 else -1.65))
@@ -219,7 +259,7 @@ func step(dt:float) -> void:
 			reset()
 			notice.emit(reason)
 			return
-		distance=minf(range_start+10.,distance+dt*(slip*2.1+force*rush*.28)-pull*clampf(.62+drag*.7-resistance*.28,.14,1.))
+		distance=minf(range_start+10.,distance+dt*(slip*2.1+force*rush*.28)-pull*clampf(.62+drag*.7-resistance*.28-slip*1.4,0.,1.))
 		depth=lerpf(depth,minf(bottom*.8,distance*.15)*(.53+.45*rush),dt*2.5)
 		lateral=lerpf(lateral,sin(elapsed*1.6+phase)*minf(distance*.31,2.6)*fatigue,dt*2.)
 		if distance<1.35 and tension<.89:
@@ -251,19 +291,23 @@ func step(dt:float) -> void:
 		cadence*=exp(-dt*1.2)
 		if state==State.BITE:
 			tension=.53+.18*sin(elapsed*16.)
-			if elapsed>1.75:
-				state=State.RETRIEVE
-				elapsed=0.
-				interest=0.
-				trigger=rng.randf_range(2.,5.)
-				notice.emit("Промах. Продолжи проводку.")
+			if elapsed>=strike_time:miss()
 		else:
 			tension=clampf(.04+speed*.092+current*.07+jerk*.15,0.,.86)
 			var rhythm:=exp(-absf(speed-float(l.speed))*.63)
 			var technique:float=[rhythm,cadence+float(bottom-depth<.52)*.5,jerk+cadence*.65,rhythm,jerk*1.6,cadence][l.kind]
-			var cover:=1.4 if absf(position.x)>10. or bottom-depth<.36 else 1.
-			interest+=(pull*(.36+rhythm*.54+technique*.58)+dt*jerk*.83)*cover
-			if interest>=trigger and distance>1.8:choose_fish()
+			var ledge:=absf(bottom-depth_at(position+Vector3.FORWARD*2.))
+			var cover:=.82+minf(.52,ledge)+(.22 if bottom-depth<.36 else 0.)
+			var daylight:float=C.HOURS[location] if hour<0. else hour
+			var feeding:=1.19 if daylight<9. or daylight>17. else .83
+			var fit:=0.
+			for id in C.LOCATIONS[location].species:
+				if id in l.fish:fit+=1.
+			fit=.55+.88*fit/C.LOCATIONS[location].species.size()
+			var quality:=.12+rhythm*.36+clampf(technique,0.,1.3)*.52
+			var travel:=pull+dt*jerk*.55
+			interest+=travel*.023*quality*cover*pressure*feeding*fit*(1.+weather*.04)
+			if travel>0. and interest>=trigger and distance>1.8:choose_fish()
 	var axis:=(mark-anchor).normalized()
 	position=anchor+axis*distance+Vector3(-axis.z,0,axis.x)*lateral
 	position.z=minf(position.z,coast(position.x)-.15)

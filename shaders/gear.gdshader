@@ -7,7 +7,7 @@ uniform float metal=0.0;
 varying vec3 loc;
 float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float n(vec2 p){vec2 i=floor(p);vec2 f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
-void vertex(){loc=VERTEX;}
+void vertex(){loc=VERTEX; if(kind==6){ VERTEX*=smoothstep(.85,1.9,distance(MODEL_MATRIX[3].xz,CAMERA_POSITION_WORLD.xz)); }}
 void fragment(){
 	vec2 p=UV;
 	float pat=1.0;
@@ -35,4 +35,9 @@ void fragment(){
 	METALLIC=metal;
 	ROUGHNESS=rough;
 	SPECULAR=0.42;
+	if(kind==3){
+		vec3 r=reflect(-VIEW,NORMAL);
+		float strip=pow(max(0.,1.-abs(r.y-.5)),12.)+.48*pow(max(0.,1.-abs(r.x+.7)),19.);
+		EMISSION=(vec3(.06,.07,.09)+vec3(.44,.49,.56)*strip)*metal*(1.-rough);
+	}
 }

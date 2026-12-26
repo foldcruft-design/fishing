@@ -81,33 +81,27 @@ func rebuild(rod_index:int,reel_index:int,lure_index:int) -> void:
 	for i in range(segments):
 		var t:=float(i)/segments
 		var dist:=t*rod_len
-		var r:=lerpf(0.008,0.0014,pow(t,0.85))
-		var m:Material=carbon
-		if dist<.066:r=.019;m=black
-		elif dist<.15:r=.009;m=lacquer
-		elif dist<.27:r=.017;m=black if rod_index%2==0 else cork
-		elif dist<.35:r=.015;m=metal if i==6 else black
-		elif dist<.40:r=.012;m=black
-		elif i in [9,20,36,41]:m=accent
-		elif i>=42:m=blank_tip
+		var r:=lerpf(.0056,.00085,pow(t,1.05))
+		var m:Material=carbon if i<9 else lacquer
+		if i>=42 and rod_index in [0,1,7]:m=blank_tip
 		var endr:=r*0.985
 		rod_segments.append(G.tube(rod_root,Vector3.ZERO,Vector3.UP,r,m,endr,20 if i<12 else 12))
 	# Guide feet, wraps, ceramic inserts and polished ring frames.
-	for i in [10,16,21,26,30,34,37,40,43]:
+	for i in ([14,21,27,32,36,39,41,43] if rod_index>=5 else [12,18,23,28,32,36,39,41,43]):
 		var f:=float(i)/43.0
-		var radius:=lerpf(0.024,0.0045,f)
+		var radius:=lerpf(0.015,.0025,f)
 		var holder:=Node3D.new()
 		rod_root.add_child(holder)
-		var line_center:=Vector3(0,-radius-lerpf(0.010,0.004,f),0)
-		var ring:=G.ring(holder,line_center,radius,lerpf(0.0028,0.0016,f),chrome)
+		var line_center:=Vector3(0,-radius-lerpf(.006,.001,f),0)
+		var ring:=G.ring(holder,line_center,radius,lerpf(.0013,.0006,f),chrome)
 		ring.rotation.x=PI/2
-		var insert:=G.ring(holder,line_center,radius*0.89,lerpf(0.0021,0.0011,f),black)
+		var insert:=G.ring(holder,line_center,radius*0.89,lerpf(.001,.00055,f),black)
 		insert.rotation.x=PI/2
-		G.tube(holder,Vector3(0,0,-0.032),Vector3(-radius*0.75,-radius*0.60,0),0.0029,metal)
-		G.tube(holder,Vector3(0,0,-0.032),Vector3(radius*0.75,-radius*0.60,0),0.0029,metal)
-		G.tube(holder,Vector3(0,0,0.032),Vector3(0,-radius*0.32,0),0.0032,metal)
+		G.tube(holder,Vector3(0,0,-0.032),Vector3(-radius*0.75,-radius*0.60,0),.00085,metal)
+		G.tube(holder,Vector3(0,0,-0.032),Vector3(radius*0.75,-radius*0.60,0),.00085,metal)
+		G.tube(holder,Vector3(0,0,0.032),Vector3(0,-radius*0.32,0),.00085,metal)
 		for dz in [-0.027,0.025]:
-			var wrap:=G.ring(holder,Vector3(0,0,dz),lerpf(0.008,0.002,f),0.0017,accent)
+			var wrap:=G.ring(holder,Vector3(0,0,dz),lerpf(.0056,.00085,f),.00065,accent if rod_index!=5 else metal)
 			wrap.rotation.x=PI/2
 		guides.append(holder);guide_steps.append(i)
 	build_reel(reel_index,rod_index,silver)
@@ -116,74 +110,116 @@ func rebuild(rod_index:int,reel_index:int,lure_index:int) -> void:
 	G.layer_tree(lure_node,4)
 	rod_pose(0.0,0.39,-0.07)
 
+func engraving(parent:Node3D,caption:String,p:Vector3,height:float,ink:Color,roll:=0.) -> void:
+	var mark:=Label3D.new()
+	mark.text=caption
+	mark.font_size=54
+	mark.pixel_size=height/54.
+	mark.outline_size=0
+	mark.modulate=ink
+	mark.position=p
+	mark.rotation.y=-PI/2
+	mark.rotate_object_local(Vector3.BACK,roll)
+	parent.add_child(mark)
+
+# Parts in millimetres. The spindle is parallel to the blank, the handle axle is transverse.
+func lathe(parent:Node3D,profile:Array,m:Material) -> void:
+	var points:=[]
+	var radii:=[]
+	for pt in profile:
+		points.append(Vector3(0,0,pt[0]*.001))
+		radii.append(pt[1]*.001)
+	G.path(parent,points,radii,m,48)
+
 func build_reel(index:int,rod_index:int,silver:Material) -> void:
 	reel_root=Node3D.new()
 	rod_root.add_child(reel_root)
-	reel_size=.69+index*.034
-	ratio=C.REELS[index].ratio
-	var S:=reel_size
-	var housing:=G.gear_mat(3,Color(0.095,0.12,0.12),0.30,0.56)
-	var gold:=G.gear_mat(3,Color(0.60,0.40,0.15) if index%2==0 else Color(.71,.14,.08),0.25,0.68)
-	# Reel seat, lock rings and foot.
-	for j in range(9):
-		var m:=metal if j%2==0 else black
-		var ring:=G.ring(reel_root,Vector3(0,0,0.045-j*0.014),0.021,0.002,m)
-		ring.rotation.x=PI/2
-	G.path(reel_root,[Vector3(0,0,0.035),Vector3(0,-0.038,0.034),Vector3(0,-0.084,0.051),Vector3(0,-0.115,0.064)],[Vector2(0.017,0.026),Vector2(0.015,0.017),Vector2(0.018,0.021),Vector2(0.027,0.025)],housing,18)
-	G.ball(reel_root,Vector3(0.109,0.128,0.147)*S,Vector3(0,-0.108,0.047)*S,housing,32)
-	# Smooth taper and stepped front rotor.
-	G.path(reel_root,[Vector3(0,-0.112,0.074)*S,Vector3(0,-0.110,0.016)*S,Vector3(0,-0.108,-0.027)*S],[Vector2(0.040,0.047)*S,Vector2(0.049,0.050)*S,Vector2(0.051,0.046)*S],housing,32)
-	for sign in [-1,1]:
-		var hub:=G.tube(reel_root,Vector3(sign*0.038,-0.112,0.050)*S,Vector3(sign*0.055,-0.112,0.050)*S,0.035*S,metal,0.033*S,24)
-		G.ball(reel_root,Vector3(0.013,0.047,0.047)*S,Vector3(sign*0.056,-0.112,0.050)*S,black,20)
-		for j in range(4):
-			var a:=j*TAU/4
-			G.ball(reel_root,Vector3(0.006,0.007,0.007)*S,Vector3(sign*0.059,-0.112+cos(a)*0.024,0.050+sin(a)*0.024)*S,silver,10)
+	var data:Dictionary=C.REELS[index]
+	reel_size=[.915,.915,.935,1.,1.][index]
+	ratio=data.ratio
+	var housing:=G.gear_mat(3,Color("30333f"),.26,.59)
+	var graphite:=G.gear_mat(3,Color("181921"),.22,.48)
+	var anodized:=G.gear_mat(3,Color("c22235"),.23,.54)
+	var gold:=G.gear_mat(3,Color("c5a771"),.21,.52)
+	var trim:=gold if rod_index==5 else (anodized if rod_index==7 else chrome)
+	var r:=float(rod_len*6./44.)*1000.
+	var grip:Material=carbon if rod_index==5 else (cork if rod_index in [1,3] else black)
+	lathe(reel_root,[[r-25,5],[r-19,10],[r-4,11],[r-1,10],[r,0]],grip)
+	lathe(reel_root,[[r-5,11.1],[r-3,11.1]],trim)
+	lathe(reel_root,[[-49,5],[-44,11],[-31,12],[-15,12],[12,11],[35,12],[58,13],[71,10],[73,5]],grip)
+	for z in [-39,-21,48,64]:
+		lathe(reel_root,[[z-2,11],[z-1,12.7],[z+1,12.7],[z+2,11]],trim)
+	for z in [-32,55]:
+		lathe(reel_root,[[z-7,12],[z-6,13],[z+6,13],[z+7,12]],housing)
+		for j in range(3):
+			lathe(reel_root,[[z-4+j*4,13.2],[z-3+j*4,13.2]],metal)
+	var lettering:String=["CROSTAGE","CROSTAGE","CROSTAGE","CROSTAGE","CROSTAGE","BLACK STAR EXTRA TUNED","MIFINE   MICROBITE","CRAZY FISH   NANO ZERO"][rod_index]
+	engraving(reel_root,lettering,Vector3(-.0058,0,-.106),.0064,Color("ebcc98"))
+	engraving(reel_root,C.RODS[rod_index].name.split(" ")[-1],Vector3(-.0058,0,.108),.005,Color("d4d0c4"))
+	var body:=Node3D.new()
+	reel_root.add_child(body)
+	body.scale=Vector3.ONE*reel_size
+	G.ball(body,Vector3(.013,.008,.077),Vector3(0,-.012,0),graphite,28)
+	G.path(body,[Vector3(0,-.012,0),Vector3(0,-.015,0),Vector3(0,-.021,0),Vector3(0,-.027,.001),Vector3(0,-.033,.004),Vector3(0,-.041,.014),Vector3(0,-.048,.023),Vector3(0,-.055,.028),Vector3(0,-.060,.027)],[Vector2(.007,.017),Vector2(.006,.010),Vector2(.005,.007),Vector2(.005,.006),Vector2(.005,.006),Vector2(.005,.006),Vector2(.007,.009),Vector2(.009,.013),Vector2(.01,.014)],housing,24)
+	# Tapered magnesium-style casing with side inlays and a separate heel guard.
+	var case_root:=Node3D.new()
+	body.add_child(case_root)
+	case_root.position.y=-.072
+	G.path(case_root,[Vector3(0,0,-.006),Vector3.ZERO,Vector3(0,0,.016),Vector3(0,.001,.025),Vector3(0,-.002,.036),Vector3(0,-.006,.044),Vector3(0,-.008,.047)],[Vector2(.013,.014),Vector2(.016,.017),Vector2(.016,.020),Vector2(.015,.021),Vector2(.011,.016),Vector2(.008,.010),Vector2(.001,.002)],housing,32)
+	for side in [-1,1]:
+		var dir:Vector3=Vector3.RIGHT*side
+		var axis:=Vector3(0,0,.019)
+		G.path(case_root,[Vector3(side*.008,.018,.02),Vector3(side*.013,.011,.029),Vector3(side*.012,-.002,.036),Vector3(side*.009,-.010,.041),Vector3(side*.004,-.016,.039),Vector3(0,-.019,.025)],[.0004,.0011,.0015,.0029,.0038,.001],chrome,14)
+		G.tube(case_root,axis+dir*.012,axis+dir*.017,.012,graphite,.010,32)
+		G.tube(case_root,axis+dir*.017,axis+dir*.018,.0098,anodized,.0096,32)
+		G.tube(case_root,axis+dir*.018,axis+dir*.021,.0085,metal,.0072,32)
+		G.tube(case_root,axis+dir*.021,axis+dir*.022,.0069,graphite,.005,24)
 	rotor=Node3D.new()
-	reel_root.add_child(rotor)
-	rotor.position=Vector3(0,-0.108,-0.028)*S
-	G.tube(rotor,Vector3(0,0,0.016)*S,Vector3(0,0,-0.025)*S,0.052*S,housing,0.057*S,32)
-	for sign in [-1,1]:
-		G.path(rotor,[Vector3(sign*0.039,0,0.018)*S,Vector3(sign*0.067,0,-0.009)*S,Vector3(sign*0.071,0,-0.064)*S],[0.012*S,0.013*S,0.009*S],housing,16)
-		G.ball(rotor,Vector3(0.022,0.025,0.025)*S,Vector3(sign*0.068,0,-0.063)*S,metal,16)
-	var bailpts:Array=[]
-	var bailrs:Array=[]
-	for i in range(29):
-		var a:=i/28.0*PI
-		bailpts.append(Vector3(cos(a)*0.069,sin(a)*0.069,-0.066-sin(a)*0.012)*S)
-		bailrs.append(0.0031*S)
-	G.path(rotor,bailpts,bailrs,chrome,12)
-	G.tube(rotor,Vector3(-0.070,-0.009,-0.062)*S,Vector3(-0.070,0.010,-0.062)*S,0.010*S,gold,0.010*S,20)
+	case_root.add_child(rotor)
+	lathe(rotor,[[-23,13],[-22,16],[-13,17],[-12,21],[-9,23],[-6,22],[-2,18],[0,13]],graphite)
+	for side in [-1,1]:
+		var edge:=Vector3(side*.031,0,-.039)
+		G.path(rotor,[Vector3(side*.015,0,-.005),Vector3(side*.022,0,-.007),Vector3(side*.028,0,-.014),Vector3(side*.030,0,-.026),edge,edge+Vector3.FORWARD*.006],[Vector2(.005,.009),Vector2(.005,.011),Vector2(.004,.01),Vector2(.003,.007),Vector2(.004,.007),Vector2(.001,.001)],housing,24)
+		G.path(rotor,[Vector3(side*.018,0,-.001),Vector3(side*.027,0,-.007),Vector3(side*.032,0,-.016),Vector3(side*.033,0,-.033)],[.0005,.0021,.0017,.00045],chrome,12)
+		G.tube(rotor,edge,edge+Vector3.RIGHT*side*.006,.006,graphite,.0048,24)
+		G.tube(rotor,edge+Vector3.RIGHT*side*.006,edge+Vector3.RIGHT*side*.007,.0022,metal,.002,6)
+	var pts:=[]
+	var wire:=[]
+	for i in range(41):
+		var a:=i*PI/40.
+		pts.append(Vector3(.031*cos(a),.024*sin(a),-.039-.036*sin(a)))
+		wire.append(.00086)
+	G.path(rotor,pts,wire,chrome,12)
+	G.tube(rotor,Vector3(-.031,0,-.039),Vector3(-.031,.006,-.047),.0042,metal,.0034,24)
 	spool=Node3D.new()
-	reel_root.add_child(spool)
-	spool.position=Vector3(0,-0.108,-0.051)*S
-	var linecolor:=G.gear_mat(3,Color(0.26,0.34,0.24),0.62,0.04)
-	G.tube(spool,Vector3(0,0,0.013)*S,Vector3(0,0,-0.060)*S,0.041*S,metal,0.043*S,32)
-	G.tube(spool,Vector3(0,0,-0.005)*S,Vector3(0,0,-0.055)*S,0.047*S,linecolor,0.047*S,40)
-	for j in range(22):
-		var wrap:=G.ring(spool,Vector3(0,0,-0.006-j*0.0021)*S,0.047*S,0.00052*S,linecolor);wrap.rotation.x=PI/2
-	for z in [-0.058,0.006]:
-		G.tube(spool,Vector3(0,0,z)*S,Vector3(0,0,z-0.007)*S,0.056*S,gold,0.054*S,40)
-	G.tube(spool,Vector3(0,0,-0.064)*S,Vector3(0,0,-0.077)*S,0.032*S,black,0.026*S,32)
-	for j in range(15):
-		var a:=j*TAU/15
-		G.ball(spool,Vector3(0.010,0.008,0.006)*S,Vector3(cos(a)*0.045,sin(a)*0.045,-0.065)*S,black,10)
+	case_root.add_child(spool)
+	spool.position.z=-.036
+	lathe(spool,[[-22,0],[-21,22],[-19,23.5],[-17,20],[0,20],[2,23],[6,23.3],[16,23.5],[17,22.7],[17.1,17]],housing)
+	lathe(spool,[[-22,21],[-21,23.6],[-19,23.65],[-18,23]],anodized)
+	lathe(spool,[[-22,19],[-21.9,21.2]],chrome)
+	lathe(spool,[[-26,0],[-25,12],[-23,16],[-21,17]],graphite)
+	G.ball(spool,Vector3(.006,.026,.008),Vector3(0,0,-.025),metal,24)
+	var braid:=G.gear_mat(3,Color("788889"),.56,.12)
+	lathe(spool,[[-18,20],[-17,22.4],[-1,22.4],[0,20]],braid)
+	for z in [2,13]:
+		lathe(spool,[[z,23.55],[z+1.25,23.55]],anodized)
+	for j in range(8):
+		var a:=j*TAU/8.+.39
+		var slot:=G.ball(spool,Vector3(.002,.003,.012),Vector3(.0232*cos(a),.0232*sin(a),.010),graphite)
+		slot.rotation.z=a
+	engraving(spool,data.size,Vector3(-.0238,0,.008),.0035,Color.WHITE,PI/2)
 	handle=Node3D.new()
-	reel_root.add_child(handle)
-	handle.position=Vector3(-0.058,-0.112,0.05)*S
-	G.path(handle,[Vector3.ZERO,Vector3(-0.034,0.014,0.002)*S,Vector3(-0.047,0.059,0.016)*S,Vector3(-0.071,0.064,0.018)*S],[0.010*S,0.009*S,0.008*S,0.008*S],chrome,14)
-	handle.scale=Vector3(1.,float(C.REELS[index].arm)/44.,1.)
+	case_root.add_child(handle)
+	handle.position=Vector3(-.020,0,.019)
+	var arm:float=data.arm*.001/reel_size
+	G.path(handle,[Vector3.ZERO,Vector3(-.007,.001,0),Vector3(-.011,.006,0),Vector3(-.014,arm*.39,0),Vector3(-.020,arm*.72,0),Vector3(-.026,arm-.004,0),Vector3(-.029,arm,0)],[.007,.007,.005,.0046,.0036,.003,.0045],housing,24)
+	G.tube(handle,Vector3(-.026,arm,0),Vector3(-.046,arm,0),.004,chrome,.003,24)
 	knob=Node3D.new()
 	handle.add_child(knob)
-	knob.position=Vector3(-0.095,0.064,0.018)*S
-	G.ball(knob,Vector3(0.063,0.037,0.044)*S,Vector3.ZERO,black,24)
-	var mark:=Label3D.new()
-	mark.text=C.REELS[index].size
-	mark.font_size=42
-	mark.pixel_size=0.00029
-	mark.modulate=Color(0.82,0.79,0.63)
-	mark.position=Vector3(0,-0.109,0.125)*S
-	reel_root.add_child(mark)
+	knob.position=Vector3(-.046,arm,0)
+	G.ball(knob,Vector3(.028,.017,.024),Vector3.ZERO,black,32)
+	G.tube(knob,Vector3(-.011,0,0),Vector3(-.014,0,0),.006,chrome,.005,24)
+	G.tube(knob,Vector3(-.014,0,0),Vector3(-.015,0,0),.0038,graphite,.0033,20)
 
 func build_lure(idx:int) -> void:
 	lure_node=Node3D.new()
@@ -224,7 +260,7 @@ func rod_pose(bend:float,new_angle:float,new_yaw:float) -> void:
 	var guide_idx:=0
 	for i in range(rod_segments.size()):
 		var t:=(i+0.5)/rod_segments.size()
-		var a:=angle-bend*pow(t,1.9)
+		var a:=angle-bend*pow(maxf(0.,(t-.17)/.83),1.85)
 		var d:=dir*cos(a)+Vector3.UP*sin(a)
 		var pt:=previous+d*step
 		G.align_tube(rod_segments[i],previous-d*0.0006,pt+d*0.0006)
@@ -232,19 +268,19 @@ func rod_pose(bend:float,new_angle:float,new_yaw:float) -> void:
 		if guide_idx<guide_steps.size() and i==guide_steps[guide_idx]:
 			var guide:=guides[guide_idx]
 			guide.transform=Transform3D(orientation(d),pt)
-			var radius:=lerpf(0.024,0.0045,float(i)/43.0)
-			guide_points.append(guide.transform*Vector3(0,-radius-0.006,0))
+			var radius:=lerpf(0.015,.0025,float(i)/43.0)
+			guide_points.append(guide.transform*Vector3(0,-radius-lerpf(.006,.001,i/43.),0))
 			guide_idx+=1
 		if i==6:
 			reel_root.transform=Transform3D(orientation(d),previous)
-		if i==4:
+		if i==5:
 			grip_pose=Transform3D(orientation(d),previous)
 		previous=pt
 	tip=previous
 
 func animate(cam:Camera3D,dt:float,bend:float,new_angle:float,new_yaw:float,turns:float,cranking:float,bob:float) -> void:
 	var ct:=cam.global_transform
-	origin=ct*Vector3(.213,-.297+bob,-.40)
+	origin=ct*Vector3(.197,-.218+bob,-.307)
 	bend_speed+=(bend-bend_state)*84.*dt
 	bend_speed*=exp(-dt*9.5)
 	bend_state=clampf(bend_state+bend_speed*dt,-.27,1.7)
@@ -254,14 +290,15 @@ func animate(cam:Camera3D,dt:float,bend:float,new_angle:float,new_yaw:float,turn
 	rot_phase=turns*TAU
 	handle.rotation.x=rot_phase
 	rotor.rotation.z=rot_phase*ratio
-	spool.position.z=-.051*reel_size+sin(rot_phase*1.3)*.016*reel_size
+	spool.position.z=-.036+sin(rot_phase*1.3)*.0075
 	hands.pose(cam,grip_pose,knob.global_position,1.,cranking,dt)
 
 func draw_line(target:Vector3,slack:float,active:bool) -> void:
 	line_mesh.clear_surfaces()
 	if not active:return
 	line_mesh.surface_begin(Mesh.PRIMITIVE_LINE_STRIP)
-	line_mesh.surface_add_vertex(spool.global_position if is_instance_valid(spool) else origin)
+	line_mesh.surface_add_vertex(spool.to_global(Vector3(-.022,0,-.009)))
+	line_mesh.surface_add_vertex(rotor.to_global(Vector3(-.031,.006,-.047)))
 	for point in guide_points:line_mesh.surface_add_vertex(point)
 	var start:=guide_points.back() as Vector3 if not guide_points.is_empty() else tip
 	for i in range(1,33):
@@ -280,8 +317,8 @@ func show_fish(id:int,weight:float) -> void:
 func present_fish(cam:Camera3D,phase:float) -> void:
 	if not is_instance_valid(fish):return
 	var ct:=cam.global_transform
-	var near:=maxf(0.60,fish.fish_length*1.48)
-	fish.global_transform=Transform3D(ct.basis*Basis(Vector3.UP,0.13)*Basis(Vector3.FORWARD,-0.04),ct*Vector3(-0.18,-0.13,-near))
+	var near:=maxf(.42,fish.fish_length*1.13)
+	fish.global_transform=Transform3D(ct.basis*Basis(Vector3.UP,0.13)*Basis(Vector3.FORWARD,-0.04),ct*Vector3(-.24*near,-.055*near,-near))
 	fish.animate(phase,0.013)
 	hands.show_catch(cam,fish,fish.fish_length)
 func hide_fish() -> void:

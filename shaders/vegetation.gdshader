@@ -4,6 +4,7 @@ uniform float wind=0.5;
 uniform float is_reed=0.0;
 varying float height;
 void vertex(){
+	VERTEX.y*=mix(.32,1.,smoothstep(.85,2.1,distance(MODEL_MATRIX[3].xz,CAMERA_POSITION_WORLD.xz)));
 	height=UV.y;
 	vec3 w=(MODEL_MATRIX*vec4(VERTEX,1.0)).xyz;
 	float bend=pow(UV.y,1.7)*wind;

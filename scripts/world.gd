@@ -354,13 +354,13 @@ func grass_and_stones() -> void:
 	stalk.bottom_radius=.62
 	stalk.top_radius=.46
 	stalk.radial_segments=6
-	G.batch(self,stalk,G.mat(Color(.33,.37,.11)),stems)
+	G.batch(self,stalk,reed_detail(Color(.33,.37,.11)),stems)
 	var seed_head:=CapsuleMesh.new()
 	seed_head.radial_segments=8
 	seed_head.rings=2
 	seed_head.height=1.
 	seed_head.radius=.49
-	G.batch(self,seed_head,G.mat(Color(.32,.17,.075)),heads)
+	G.batch(self,seed_head,reed_detail(Color(.32,.17,.075)),heads)
 	var rock:=SphereMesh.new()
 	rock.radial_segments=8
 	rock.rings=4
@@ -533,3 +533,10 @@ func details() -> void:
 			st.generate_normals()
 			sail.cull_mode=BaseMaterial3D.CULL_DISABLED
 			G.mesh(boat,st.commit(),sail)
+
+func reed_detail(tint:Color) -> ShaderMaterial:
+	var mat:=ShaderMaterial.new()
+	mat.shader=preload("res://shaders/gear.gdshader")
+	mat.set_shader_parameter("kind",6)
+	mat.set_shader_parameter("base_color",tint)
+	return mat

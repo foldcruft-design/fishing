@@ -72,7 +72,18 @@ func run() -> void:
 	simulate(sim,.2)
 	check(sim.state==S.State.BITE,"active lure strike")
 	sim.wind(TAU*.3)
-	check(sim.state==S.State.FIGHT,"hook by rotation")
+	sim.twitch()
+	simulate(sim,.15)
+	check(sim.state==S.State.BITE,"rotation and tapping cannot set hook")
+	simulate(sim,1.8)
+	sim.hook()
+	check(sim.state==S.State.RETRIEVE and sim.missed==1,"missed opportunity cannot set hook")
+	sim.trigger=0.
+	sim.wind(.6)
+	simulate(sim,.2)
+	sim.hook()
+	check(sim.state==S.State.FIGHT,"manual strike")
+
 	sim.fish_id=0
 	sim.fish_weight=.21
 	for i in range(350):
@@ -92,6 +103,24 @@ func run() -> void:
 	sim.wind(TAU*24)
 	simulate(sim,2.)
 	check(sim.state==S.State.READY,"overload breaks line")
+	var trial:=S.new()
+	trial.rng.seed=739
+	trial.gain=1.
+	var auto_count:=0
+	for i in range(300):
+		trial.reset()
+		trial.memory.clear()
+		trial.cast(tip,Vector3(0,.035,-20),edge)
+		trial.launch(tip)
+		trial.tick(2.)
+		for frame in range(230):
+			if trial.state==S.State.READY:break
+			trial.wind(.105*TAU/.69)
+			trial.tick(.1)
+		if trial.state==S.State.FIGHT:auto_count+=1
+	print("BITE_TRIAL: ",trial.bites," bites in ",trial.casts," retrieves")
+	check(trial.bites>25 and trial.bites<175 and auto_count==0 and trial.total==0,"empty casts and zero auto-hook")
+	check(trial.pressure_at(trial.mark)<trial.pressure_at(trial.mark+Vector3.RIGHT*20),"repeated cast pressure")
 	var game:Node=load("res://main.tscn").instantiate()
 	game.sim.persistence=false
 	root.add_child(game)
@@ -131,12 +160,23 @@ func run() -> void:
 		game.ui.equip(i)
 		await process_frame
 	game.ui.resume()
-	game.pick(game.world.camera.unproject_position(Vector3(0,.035,-16)))
-	game.cast()
+	var px:Vector2=game.world.camera.unproject_position(Vector3(0,.035,-16))
+	game.tap_water(px)
+	game.tap_water(px)
+	check(game.selected and game.sim.state==S.State.READY,"marker needs double tap after selection")
+	game.clock+=.5
+	game.tap_water(px)
+	check(game.sim.state==S.State.READY,"slow pair rejected")
+	game.tap_water(px)
+	check(game.sim.state==S.State.SWING,"double tap casts")
+
 	for i in range(135):game._physics_process(1./60.)
 	game.ui.sync()
 	check(game.sim.state==S.State.RETRIEVE and game.ui.dial.visible,"cast transitions to dial")
 	var dial:Control=game.ui.dial
+	check(dial.position.x<100 and game.ui.readout.position.x>500,"left reel and right clutch")
+	game.ui.drag.value=.73
+	check(absf(game.sim.drag-.73)<.001,"clutch adjustment")
 	var mid:=dial.size*.5
 	var p:=mid+Vector2(90,0)
 	game.sim.gain=1.

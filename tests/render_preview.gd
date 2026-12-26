@@ -29,6 +29,11 @@ func run() -> void:
 	await shot("01-menu")
 	game.ui.show_locations()
 	await shot("07-map")
+	game.sim.rod=5
+	game.sim.reel=4
+	game.ui.tab=0
+	game.ui.show_gear()
+	await shot("09-rod")
 	game.ui.tab=1
 	game.ui.show_gear()
 	await shot("08-tackle")
@@ -40,7 +45,9 @@ func run() -> void:
 		quit(1)
 		return
 	await shot("02-cast")
-	game.cast()
+	var target:Vector2=game.world.camera.unproject_position(game.aim)
+	game.tap_water(target)
+	game.tap_water(target)
 	for i in range(130):game._physics_process(1./60.)
 	game.ui.sync()
 	for i in range(9):game.visual(.05)
@@ -48,12 +55,19 @@ func run() -> void:
 	game.sim.trigger=99.
 	game.toast_until=0.
 	await shot("03-retrieve")
-	for i in range(2):
+	game.ui.show_pause()
+	await shot("10-pause")
+	game.ui.resume()
+	game.sim.choose_fish()
+	game.sim.strike_time=20.
+	game.ui.sync()
+	await shot("11-strike")
+	for i in range(6):
 		game.sim.state=game.sim.State.LANDED
-		game.sim.fish_weight=[.49,1.56][i]
+		game.sim.fish_weight=[.49,1.56,1.8,.65,.56,1.3][i]
 		game.sim.fish_id=i
 		game.catch_fish()
-		await shot("04-perch" if i==0 else "05-pike")
+		await shot(["04-perch","05-pike","12-zander","13-chub","14-ide","15-asp"][i])
 		game.release()
 	game.start_session(4,0)
 	game.yaw=-.48

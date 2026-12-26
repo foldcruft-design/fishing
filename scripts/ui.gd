@@ -15,7 +15,16 @@ var marker:Control
 var toast:Label
 var status:Label
 var zone:Label
-var cast_button:Button
+var strike:Button
+var clutch:Label
+var drag: HSlider
+var window:ProgressBar
+var scroll_pos:=0
+var preview_camera:Camera3D
+var preview_center:Vector3
+var orbit:=0.
+var zoom:=1.
+var preview_scale:=1.
 var gear_button:Button
 var readout:Control
 var line_info:Label
@@ -153,15 +162,22 @@ func build_hud() -> void:
 	stick=preload("res://scripts/stick.gd").new()
 	place(stick,hud,Vector2(0,1),Vector2(30,-214),Vector2(180,180))
 	dial=preload("res://scripts/dial.gd").new()
-	place(dial,hud,Vector2.ONE,Vector2(-284,-289),Vector2(252,252))
+	place(dial,hud,Vector2(0,1),Vector2(20,-264),Vector2(244,244))
 	dial.turned.connect(func(d):game.sim.wind(d))
 	marker=preload("res://scripts/marker.gd").new()
 	hud.add_child(marker)
 	marker.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	cast_button=amber(button("Заброс",func():game.cast()))
-	place(cast_button,hud,Vector2.ONE,Vector2(-268,-119),Vector2(235,78))
 	peg_picker=button("Участки берега",show_pegs)
-	place(peg_picker,hud,Vector2.ONE,Vector2(-268,-182),Vector2(235,51))
+	place(peg_picker,hud,Vector2.ONE,Vector2(-246,-92),Vector2(218,59))
+	strike=button("Подсечь   ↑",Callable(),0.,60.,true)
+	strike.button_down.connect(func():game.sim.hook())
+	place(strike,hud,Vector2.ONE,Vector2(-250,-310),Vector2(222,66))
+	window=ProgressBar.new()
+	window.show_percentage=false
+	window.max_value=1.
+	window.step=.001
+	window.add_theme_stylebox_override("fill",style(Color("8bf1dc"),Color.TRANSPARENT,3))
+	place(window,hud,Vector2.ONE,Vector2(-250,-242),Vector2(222,8))
 	toast=label("",18)
 	toast.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	toast.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
@@ -169,21 +185,29 @@ func build_hud() -> void:
 	toast.add_theme_stylebox_override("normal",style(Color(.03,.08,.10,.9)))
 	place(toast,hud,Vector2(.5,0),Vector2(-262,22),Vector2(524,64))
 	readout=PanelContainer.new()
-	place(readout,hud,Vector2(0,1),Vector2(24,-215),Vector2(330,185))
-	var v:=vbox(readout,6)
-	line_info=label("",18)
+	place(readout,hud,Vector2.ONE,Vector2(-366,-223),Vector2(338,199))
+	var v:=vbox(readout,5)
+	line_info=label("",17)
 	v.add_child(line_info)
 	tension=bar(v,GOLD)
+	tension.step=.001
 	energy=bar(v,Color("62d3be"))
-	v.add_child(label("Фрикцион",16,MUTED))
-	var drag:=HSlider.new()
+	energy.step=.001
+	clutch=label("",17)
+	v.add_child(clutch)
+	var row:=hbox(v,9)
+	drag=HSlider.new()
 	drag.min_value=.1
 	drag.max_value=.95
 	drag.step=.01
 	drag.value=game.sim.drag
-	drag.custom_minimum_size.y=36
+	drag.custom_minimum_size=Vector2(174,54)
+	drag.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	drag.value_changed.connect(func(value):game.sim.drag=value)
-	v.add_child(drag)
+	drag.drag_ended.connect(func(changed):game.sim.save())
+	row.add_child(button("−",func():drag.value-=.03;game.sim.save(),54,54))
+	row.add_child(drag)
+	row.add_child(button("+",func():drag.value+=.03;game.sim.save(),54,54))
 	hud.visible=false
 
 func marker_tick() -> void:
@@ -196,8 +220,9 @@ func marker_tick() -> void:
 		marker.visible=false
 		return
 	marker.position=hud.get_global_transform_with_canvas().affine_inverse()*cam.unproject_position(p)
-	marker.aiming=not s.active()
-	marker.caption="%.1f м"%p.distance_to(game.edge()) if marker.aiming else "%.1f м"%s.distance
+	marker.aiming=game.selected
+	marker.armed=marker.aiming and game.clock-game.marker_tap<=.42
+	marker.caption=("Ещё раз" if marker.armed else "2×   ·   %.1f м"%p.distance_to(game.edge())) if marker.aiming else "%.1f м"%s.distance
 	marker.queue_redraw()
 
 func sync() -> void:
@@ -210,9 +235,10 @@ func sync() -> void:
 	stick.visible=ready
 	gear_button.visible=ready
 	peg_picker.visible=ready
-	cast_button.visible=ready
-	cast_button.disabled=not game.selected
-	cast_button.text="Заброс   %.1f м"%game.aim.distance_to(game.edge()) if game.selected else "Выбери точку"
+	strike.visible=s.state==s.State.BITE
+	window.visible=strike.visible
+	if strike.visible:window.value=1.-s.elapsed/s.strike_time
+	clutch.text="Фрикцион   %d %%"%roundi(s.drag*100.)
 	toast.visible=game.clock<game.toast_until
 	dial.visible=s.active()
 	if not dial.visible:dial.clear()
@@ -246,6 +272,7 @@ func modal_start(kind:String,shade:=.73) -> Control:
 	dial.clear()
 	game.audio.set_reeling(false)
 	game.touch=-1
+	game.marker_tap=-10.
 	current_modal=kind
 	modal=Control.new()
 	root.add_child(modal)
@@ -379,16 +406,116 @@ func show_pegs() -> void:
 	if game.sim.state==game.sim.State.READY:choose_peg(game.sim.location)
 
 func show_pause() -> void:
-	var v:=screen("pause","Пауза")
-	v.add_child(amber(button("Продолжить",resume,0,65)))
-	if game.sim.state==game.sim.State.READY:
-		v.add_child(button("Мои снасти",show_gear,0,58))
-		v.add_child(button("Сменить водоём",show_locations,0,58))
-	else:
-		v.add_child(button("Прервать заброс",func():game.sim.reset();game.gear.hide_fish();resume(),0,58))
-	v.add_child(button("Дневник",show_journal,0,58))
-	v.add_child(button("Настройки",show_settings,0,58))
-	v.add_child(button("Завершить рыбалку",func():game.stop(),0,58))
+	var m:=modal_start("pause",.38)
+	var s=game.sim
+	var card:=PanelContainer.new()
+	place(card,m,Vector2(.5,.5),Vector2(-357,-211),Vector2(714,422))
+	card.add_theme_stylebox_override("panel",style(Color(.022,.071,.089,.96),Color(.66,.79,.78,.28),20))
+	var stack:=vbox(card,14)
+	stack.alignment=BoxContainer.ALIGNMENT_CENTER
+	var top:=hbox(stack,26)
+	var art:=TextureRect.new()
+	art.texture=photo(s.location)
+	art.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	art.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	art.custom_minimum_size=Vector2(221,124)
+	top.add_child(art)
+	var title:=vbox(top,6)
+	title.alignment=BoxContainer.ALIGNMENT_CENTER
+	title.add_child(label("П А У З А    /    %02d:%02d"%[int(s.play_time/60.),int(s.play_time)%60],15,GOLD))
+	title.add_child(label(C.LOCATIONS[s.location].name,26))
+	title.add_child(label("Забросы  %d     Поклёвки  %d     Улов  %d"%[s.casts,s.bites,session_fish()],17,MUTED))
+	stack.add_child(button("Продолжить рыбалку    →",resume,0,60,true))
+	var grid:=GridContainer.new()
+	grid.columns=2
+	grid.add_theme_constant_override("h_separation",12)
+	grid.add_theme_constant_override("v_separation",10)
+	stack.add_child(grid)
+	var choices:=[["Дневник",show_journal],["Настройки",show_settings]]
+	if s.state==s.State.READY:choices.append_array([["Мои снасти",show_gear],["Сменить водоём",show_locations]])
+	else:choices.append_array([["Прервать заброс",abort_cast],["Статистика",show_stats]])
+	for pair in choices:
+		var b:=button(pair[0],pair[1],0,51)
+		b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		grid.add_child(b)
+	var leave:=button("В главное меню",func():game.stop())
+	leave.flat=true
+	leave.add_theme_color_override("font_color",MUTED)
+	stack.add_child(leave)
+
+func session_fish() -> int:
+	return game.sim.total-game.session_start_count
+
+func abort_cast() -> void:
+	game.sim.reset()
+	game.gear.hide_fish()
+	resume()
+
+func preview(view:HBoxContainer) -> void:
+	var box:=vbox(panel(view),8)
+	box.custom_minimum_size.x=442
+	var picture:=TextureRect.new()
+	picture.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	picture.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	box.add_child(picture)
+	var viewport:=SubViewport.new()
+	viewport.size=Vector2i(848,656)
+	viewport.own_world_3d=true
+	viewport.msaa_3d=Viewport.MSAA_2X
+	picture.add_child(viewport)
+	picture.texture=viewport.get_texture()
+	var cam:=Camera3D.new()
+	viewport.add_child(cam)
+	preview_camera=cam
+	cam.current=true
+	cam.near=.005
+	cam.fov=33.
+	var env:=Environment.new()
+	cam.environment=env
+	env.background_mode=Environment.BG_COLOR
+	env.background_color=Color("51616a")
+	env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color=Color("d9e7fa")
+	env.ambient_light_energy=1.1
+	for d in [Vector3(-1,1,-1),Vector3(1,.6,1),Vector3(-1,-.3,1)]:
+		var light:=DirectionalLight3D.new()
+		viewport.add_child(light)
+		light.look_at(-d)
+		light.light_energy=1.3 if d.y>0. else .52
+	var gear:=preload("res://scripts/equipment.gd").new()
+	viewport.add_child(gear)
+	gear.setup(game.sim.rod,game.sim.reel,game.sim.lure)
+	gear.origin=Vector3.ZERO
+	gear.rod_pose(0.,0.,0.)
+	gear.hands.visible=false
+	gear.lure_node.visible=tab==2
+	gear.rod_root.visible=tab!=2
+	gear.handle.rotation.x=PI-.32
+	gear.rotor.rotation.z=-1.24
+	gear.lure_node.rotation.x=.24
+	preview_center=[Vector3(0,-.045,-.238),gear.reel_root.position+Vector3(-.011,-.055,-.008),Vector3.ZERO][tab]
+	preview_scale=[.70,.291,.154][tab]
+	orbit=[-.1,-.55,-.37][tab]
+	zoom=1.
+	update_view()
+	picture.gui_input.connect(rotate_view)
+	var row:=hbox(box,8)
+	row.add_child(button("−",func():zoom=minf(zoom+.18,1.55);update_view(),54,51))
+	var tip:=label("Вращай пальцем",17,MUTED)
+	tip.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	tip.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	row.add_child(tip)
+	row.add_child(button("+",func():zoom=maxf(zoom-.18,.46);update_view(),54,51))
+
+func rotate_view(e:InputEvent) -> void:
+	if e is InputEventScreenDrag or (e is InputEventMouseMotion and e.button_mask&MOUSE_BUTTON_MASK_LEFT):
+		if e.device!=InputEvent.DEVICE_ID_EMULATION:
+			orbit+=e.relative.x*.012
+			update_view()
+
+func update_view() -> void:
+	preview_camera.position=preview_center+Vector3(-cos(orbit),.13,sin(orbit))*preview_scale*zoom
+	preview_camera.look_at(preview_center)
 
 func show_gear() -> void:
 	if game.sim.state!=game.sim.State.READY:return
@@ -396,15 +523,21 @@ func show_gear() -> void:
 	var v:=screen("gear","Мои снасти")
 	var tabs:=hbox(v)
 	for i in range(3):
-		var b:=button(["Спиннинги","Катушки","Приманки"][i],func():tab=i;show_gear(),0,56,tab==i)
+		var b:=button(["Спиннинги","Катушки","Приманки"][i],func():tab=i;scroll_pos=0;show_gear(),0,56,tab==i)
 		b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 		tabs.add_child(b)
-	var good:bool=C.LURES[s.lure].mass<=C.RODS[s.rod].test
-	v.add_child(label("%s    /    %s    /    %s    ·    %s"%[C.RODS[s.rod].name,C.REELS[s.reel].name,C.LURES[s.lure].name,"до %.0f м"%s.limit() if good else "Перегруз"],18,GOLD if good else Color("ff7759")))
+	var good:bool=C.LURES[s.lure].mass<=C.RODS[s.rod].test and C.LURES[s.lure].mass>=C.RODS[s.rod].low
+	v.add_child(label("%s    /    %s    /    %s    ·    %s"%[C.RODS[s.rod].name,C.REELS[s.reel].name,C.LURES[s.lure].name,"до %.0f м"%s.limit() if good else "Вне теста"],18,GOLD if good else Color("ff7759")))
 	var scroll:=ScrollContainer.new()
 	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL
-	v.add_child(scroll)
+	var body:=hbox(v,16)
+	body.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	preview(body)
+	scroll.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	body.add_child(scroll)
+	scroll.set_deferred("scroll_vertical",scroll_pos)
+	scroll.get_v_scroll_bar().value_changed.connect(func(y):scroll_pos=int(y))
 	var list:=vbox(scroll,8)
 	list.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	var items:Array=[C.RODS,C.REELS,C.LURES][tab]
@@ -418,18 +551,18 @@ func show_gear() -> void:
 		var hint:=""
 		match tab:
 			0:
-				title="Major Craft "+title
-				hint="%.2f м    /    %.1f–%d г    /    %s"%[d.length,d.low,d.test,d.action]
+				title=d.get("brand","Major Craft")+" "+title
+				hint="%.2f м    /    %.1f–%.1f г    /    %s"%[d.length,d.low,d.test,d.action]
 			1:
 				title="Shimano "+title
 				hint="%.1f : 1    /    %.0f см за оборот    /    %d г"%[d.ratio,d.pick*100,d.mass]
 			2:
 				hint="%.1f г    /    %s"%[d.mass,d.hint]
-				if d.mass>C.RODS[s.rod].test:hint+="    ·    Выше теста"
-		column.add_child(label(title,21))
+				if d.mass>C.RODS[s.rod].test or d.mass<C.RODS[s.rod].low:hint+="  ·  Вне теста"
+		column.add_child(label(title,18))
 		column.add_child(label(hint,17,MUTED))
 		var chosen:bool=i==[s.rod,s.reel,s.lure][tab]
-		var use:=button("Установлено" if chosen else "Выбрать",func():equip(i),178,57,chosen)
+		var use:=button("Установлено" if chosen else "Выбрать",func():equip(i),148,57,chosen)
 		h.add_child(use)
 
 func equip(i:int) -> void:
@@ -458,13 +591,14 @@ func show_settings() -> void:
 	var light:=hbox(v)
 	for t in [-1.,7.,13.,18.5]:
 		light.add_child(button("По месту" if t<0 else "%02d:%02d"%[int(t),int(fmod(t,1.)*60)],func():game.hour=t;set_sky(game.sim.weather),165,52,game.hour==t))
-	v.add_child(label("Проведи по воде для обзора. Коснись для прицеливания. Крути катушку по окружности.\nКасание на проводке — рывок. После удара продолжи вращать или смахни вверх.",18,MUTED))
+	v.add_child(label("Проведи по воде для обзора. Коснись для прицеливания. Крути катушку по окружности.\nДважды нажми на метку для заброса. При ударе жми «Подсечь» или резко смахни вверх.",18,MUTED))
 
 func set_graphics(i:int) -> void:
 	game.quality=i
 	if game.session:game.world.set_quality(i)
 	show_settings()
 func set_sky(i:int) -> void:
+	game.sim.hour=game.hour
 	game.sim.weather=i
 	if game.session:
 		game.world.update_time(C.HOURS[game.sim.location] if game.hour<0 else game.hour)
@@ -502,3 +636,11 @@ func enter(id:int,peg:int) -> void:
 		game.relocate(peg)
 		resume()
 	else:game.start_session(id,peg)
+
+func show_stats() -> void:
+	var s=game.sim
+	var v:=screen("stats","Текущая рыбалка")
+	v.add_child(label(C.LOCATIONS[s.location].name,28,GOLD))
+	for pair in [["Забросы",s.casts],["Поклёвки",s.bites],["Пропущенные удары",s.missed],["Поймано",session_fish()]]:
+		v.add_child(label("%s     %d"%pair,22))
+	v.add_child(button("Вернуться к паузе",show_pause))

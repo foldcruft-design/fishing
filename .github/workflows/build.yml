@@ -102,7 +102,7 @@ jobs:
           test -s build/previews/02-cast.jpg
           test -s build/previews/04-perch.jpg
           # Include a small JPEG in job logs for reviewing the rendered scene.
-          for name in 01-menu 02-cast 03-retrieve 04-perch 05-pike 06-river 07-map 08-tackle; do
+          for name in 01-menu 02-cast 03-retrieve 04-perch 05-pike 06-river 07-map 08-tackle 09-rod 10-pause 11-strike 12-zander 13-chub 14-ide 15-asp; do
             echo "PREVIEW_${name}=$(base64 -w0 /tmp/spin-preview-${name}.jpg)"
           done
       - uses: actions/upload-artifact@v4

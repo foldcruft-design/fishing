@@ -21,12 +21,16 @@ const RODS=[
 	{"name":"Crostage CRX-S762UL","length":2.29,"low":.4,"test":5.,"flex":1.06,"action":"Extra Fast","color":Color(.21,.17,.34)},
 	{"name":"Crostage CRX-S792UL","length":2.36,"low":.4,"test":5.,"flex":1.12,"action":"Extra Fast","color":Color(.24,.37,.25)},
 	{"name":"Crostage CRX-T732L","length":2.21,"low":.5,"test":7.,"flex":.87,"action":"Fast","color":Color(.45,.16,.09)},
-	{"name":"Crostage CRX-T762ML","length":2.29,"low":.8,"test":10.,"flex":.74,"action":"Regular Fast","color":Color(.10,.18,.27)}]
+	{"name":"Crostage CRX-T762ML","length":2.29,"low":.8,"test":10.,"flex":.74,"action":"Regular Fast","color":Color(.10,.18,.27)},
+	{"brand":"Xesta","name":"Black Star Extra Tuned S58LX-S","length":1.73,"low":.2,"test":5.,"flex":.84,"action":"Solid","color":Color("181921")},
+	{"brand":"Mifine","name":"Microbite Ajing 190","length":1.90,"low":1.,"test":8.,"flex":.82,"action":"Fast","color":Color("142d40")},
+	{"brand":"Crazy Fish","name":"Nano Zero 582SXULS","length":1.72,"low":.2,"test":1.5,"flex":1.25,"action":"Solid","color":Color("301f29")}]
 const REELS=[
 	{"name":"Vanford FA C2000S","size":"C2000S","ratio":5.1,"pick":.69,"mass":155,"arm":40},
 	{"name":"Vanford FA C2000SHG","size":"C2000SHG","ratio":6.,"pick":.81,"mass":155,"arm":45},
 	{"name":"Vanford FA C2500SXG","size":"C2500SXG","ratio":6.3,"pick":.87,"mass":155,"arm":45},
-	{"name":"Vanford FA 2500HG","size":"2500HG","ratio":5.8,"pick":.86,"mass":175,"arm":55}]
+	{"name":"Vanford FA 2500HG","size":"2500HG","ratio":5.8,"pick":.86,"mass":175,"arm":55},
+	{"name":"Vanford 2500SHG","size":"2500SHG","ratio":6.,"pick":.89,"mass":175,"arm":55}]
 # sink m/s, working range m, preferred speed m/s and species are game tuning.
 const LURES=[
 	{"name":"Вертушка № 1","mass":3.,"kind":0,"sink":.47,"level":.58,"speed":1.05,"fish":[0,3,5],"tint":"edb451","hint":"Равномерная проводка"},
@@ -36,7 +40,9 @@ const LURES=[
 	{"name":"Поппер 45 F","mass":3.6,"kind":4,"sink":-.5,"level":0.,"speed":1.15,"fish":[0,1,5],"tint":"e5593d","hint":"Рывки по поверхности"},
 	{"name":"Шэд · лайм","mass":5.,"kind":1,"sink":.98,"level":4.,"speed":1.15,"fish":[1,2,0],"tint":"b6d84e","hint":"Ступенька вдоль бровки"},
 	{"name":"Крэнк 42 F","mass":6.,"kind":2,"sink":-.25,"level":1.8,"speed":1.5,"fish":[3,1,5],"tint":"e99039","hint":"Против течения с паузами"},
-	{"name":"Пилькер 8","mass":8.,"kind":3,"sink":1.25,"level":2.2,"speed":2.,"fish":[2,5],"tint":"93b5da","hint":"Быстро на глубине"}]
+	{"name":"Пилькер 8","mass":8.,"kind":3,"sink":1.25,"level":2.2,"speed":2.,"fish":[2,5],"tint":"93b5da","hint":"Быстро на глубине"},
+	{"name":"Наноджиг · нимфа","mass":.65,"kind":1,"sink":.28,"level":2.,"speed":.45,"fish":[0,3,4],"tint":"b27856","hint":"Паузы на падении"},
+	{"name":"Колебалка 1,2","mass":1.2,"kind":3,"sink":.26,"level":.55,"speed":.55,"fish":[0,3,5],"tint":"be9868","hint":"Медленно у поверхности"}]
 const FISH=[
 	{"name":"Окунь","latin":"Perca fluviatilis","min":.09,"max":1.25,"body":.91,"color":Color(.49,.57,.30),"strength":.58},
 	{"name":"Щука","latin":"Esox lucius","min":.4,"max":4.4,"body":.51,"color":Color(.46,.51,.28),"strength":1.1},
