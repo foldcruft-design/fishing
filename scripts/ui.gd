@@ -61,7 +61,7 @@ func setup(parent_game:Node) -> void:
 	theme_ui.set_stylebox("pressed","Button",style(Color(0.25,0.40,0.30,1),Color(0.80,0.86,0.65)))
 	theme_ui.set_stylebox("disabled","Button",style(Color(0.10,0.15,0.14,0.75),Color(0.30,0.38,0.33,0.25)))
 	theme_ui.set_stylebox("focus","Button",style(Color(0,0,0,0),GOLD))
-	theme_ui.set_stylebox("panel","PanelContainer",style(Color(0.055,0.105,0.09,0.91)))
+	theme_ui.set_stylebox("panel","PanelContainer",style(Color(0.038,0.062,0.058,0.84)))
 	theme_ui.set_stylebox("background","ProgressBar",style(Color(0.11,0.17,0.15),Color(0.31,0.43,0.35),5))
 	theme_ui.set_stylebox("fill","ProgressBar",style(GREEN,Color(0,0,0,0),5))
 	root=Control.new()
@@ -237,13 +237,13 @@ func modal_start(kind:String,shade:=0.54) -> Control:
 func show_home() -> void:
 	hud.visible=false
 	game.reel_on(false)
-	var m:=modal_start("home",0.30)
+	var m:=modal_start("home",0.12)
 	var side:=rect(m,Vector4(0,0,0,1),Vector4(36,28,440,-28))
 	var p:=panel(side)
 	fill(p)
 	var v:=vbox(p,14)
-	v.add_child(label("BELARUS",42,LIGHT))
-	v.add_child(label("F E E D E R",31,GOLD))
+	v.add_child(label("BELARUS",47,LIGHT))
+	v.add_child(label("F E E D E R",35,GOLD))
 	var desc:=label("3D-симулятор фидерной ловли\nБелорусские водоёмы",21,MUTED)
 	v.add_child(desc)
 	var space:=Control.new()
@@ -254,7 +254,7 @@ func show_home() -> void:
 	v.add_child(button("Дневник уловов",func():show_journal(),0,54))
 	v.add_child(button("Настройки",func():show_settings(),0,54))
 	v.add_child(label("Уровень %d  ·  %d кредитов" % [1+game.sim.xp/150,game.sim.credits],18,GOLD))
-	v.add_child(label("Версия 0.1  /  офлайн",16,MUTED))
+	v.add_child(label("Версия 0.2  /  офлайн",16,MUTED))
 	var caption_wrap:=rect(m,Vector4(1,1,1,1),Vector4(-530,-114,-30,-24))
 	var cap_panel:=panel(caption_wrap)
 	fill(cap_panel)
@@ -423,15 +423,19 @@ func show_settings() -> void:
 	hours.custom_minimum_size=Vector2(0,38)
 	hours.value_changed.connect(func(x):game.world.update_time(x))
 	v.add_child(hours)
-	v.add_child(button("Звук: "+("включён" if game.audio.sound_enabled else "выключен"),func():game.audio.toggle();show_settings(),0,56))
-	v.add_child(button("Графика: "+("60 FPS" if Engine.max_fps==60 else "30 FPS"),func():Engine.max_fps=30 if Engine.max_fps==60 else 60;show_settings(),0,56))
+	v.add_child(button("Звук: "+("включён" if game.audio.sound_enabled else "выключен"),func():game.audio.toggle();show_settings(),0,46))
+	v.add_child(label("Качество графики",21,GOLD))
+	var graphics:=hbox(v,8)
+	for i in range(3):
+		graphics.add_child(button(["Экономное","Высокое","Ультра"][i],func():game.set_quality(i);show_settings(),150,48,game.quality==i))
+	v.add_child(button("Частота кадров: "+str(Engine.max_fps)+" FPS",func():Engine.max_fps=30 if Engine.max_fps==60 else 60;show_settings(),0,48))
 	v.add_child(label("Управление: перетаскивай пейзаж для обзора. Зажми заброс или подмотку.",19,MUTED))
 	v.add_child(label("Клавиатура: Space — заброс, E — подсечка, R — подмотка, F — подсак, Esc — меню.",17,MUTED))
 
 func show_catch(id:int,weight:float,reward:int) -> void:
 	hud.visible=false
-	var m:=modal_start("catch",0.13)
-	var r:=rect(m,Vector4(1,0,1,1),Vector4(-455,125,-32,-100))
+	var m:=modal_start("catch",0.05)
+	var r:=rect(m,Vector4(1,0,1,1),Vector4(-400,130,-28,-105))
 	var p:=panel(r)
 	fill(p)
 	var v:=vbox(p,11)
@@ -472,3 +476,4 @@ func update_hud() -> void:
 	reel_button.disabled=s.state!=s.State.FIGHT
 	net_button.disabled=s.state!=s.State.FIGHT or s.distance>3.1
 	cancel_button.disabled=not s.state in [s.State.CHARGING,s.State.WAITING,s.State.BITE,s.State.SINKING]
+	cancel_button.text="Выматывание…" if s.state==s.State.RETRIEVING else "Вымотать"

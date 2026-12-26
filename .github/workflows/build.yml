@@ -81,6 +81,28 @@ jobs:
           godot --headless --path . --script res://tests/test_suite.gd 2>&1 | tee /tmp/tests.log
           ! grep -E "SCRIPT ERROR|Parse Error|Shader compilation failed" /tmp/tests.log
           grep -q "TESTS PASSED" /tmp/tests.log
+      - name: Render visual smoke test
+        shell: bash
+        run: |
+          set -o pipefail
+          if ! command -v xvfb-run >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y xvfb xauth; fi
+          mkdir -p build/previews
+          touch build/.gdignore
+          LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --rendering-method gl_compatibility --resolution 1152x648 --script res://tests/render_preview.gd 2>&1 | tee /tmp/render.log
+          ! grep -E "SCRIPT ERROR|Parse Error|Shader compilation failed|SHADER ERROR|PREVIEW ERROR" /tmp/render.log
+          grep -q "RENDER CHECK PASSED" /tmp/render.log
+          test -s build/previews/02-cast.jpg
+          test -s build/previews/04-roach.jpg
+          # Include a small JPEG in job logs for reviewing the rendered scene.
+          for name in 01-menu 02-cast 03-retrieve 04-roach 05-bream; do
+            echo "PREVIEW_${name}=$(base64 -w0 /tmp/feeder-preview-${name}.jpg)"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BelarusFeeder-Render-Previews
+          path: build/previews/*.jpg
+          if-no-files-found: error
+          retention-days: 30
       - name: Export signed debug APK
         shell: bash
         run: |

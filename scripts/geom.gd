@@ -73,3 +73,46 @@ static func batch(parent: Node3D, shape: Mesh, m: Material, transforms: Array[Tr
 	n.material_override = m
 	parent.add_child(n)
 	return n
+
+# Smooth variable-radius tube following an arbitrary centerline. UV is stable along the length.
+static func loft(points:Array, radii:Array, sides:=16) -> ArrayMesh:
+	var st:=SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rings:Array[PackedVector3Array]=[]
+	for i in range(points.size()):
+		var p:Vector3=points[i]
+		var tangent:Vector3=(points[mini(i+1,points.size()-1)]-points[maxi(i-1,0)]).normalized()
+		var up:=Vector3.UP if absf(tangent.dot(Vector3.UP))<0.92 else Vector3.FORWARD
+		var b:=tangent.cross(up).normalized()
+		var c:=b.cross(tangent).normalized()
+		var r:Vector2=radii[i] if radii[i] is Vector2 else Vector2.ONE*float(radii[i])
+		var ring_vertices:=PackedVector3Array()
+		for j in range(sides+1):
+			var a:=float(j)/sides*TAU
+			ring_vertices.append(p+b*cos(a)*r.x+c*sin(a)*r.y)
+		rings.append(ring_vertices)
+	for i in range(points.size()-1):
+		for j in range(sides):
+			for pair in [[i,j],[i+1,j],[i,j+1],[i,j+1],[i+1,j],[i+1,j+1]]:
+				st.set_uv(Vector2(float(pair[1])/sides,float(pair[0])/(points.size()-1)))
+				st.add_vertex(rings[pair[0]][pair[1]])
+	st.index()
+	st.generate_normals()
+	st.generate_tangents()
+	return st.commit()
+
+static func path(parent:Node3D,pts:Array,radii:Array,m:Material,sides:=14) -> MeshInstance3D:
+	return mesh(parent,loft(pts,radii,sides),m)
+
+static func gear_mat(kind:int,c:Color,rough:=0.5,metal:=0.0) -> ShaderMaterial:
+	var m:=ShaderMaterial.new()
+	m.shader=preload("res://shaders/gear.gdshader")
+	m.set_shader_parameter("kind",kind)
+	m.set_shader_parameter("base_color",c)
+	m.set_shader_parameter("rough",rough)
+	m.set_shader_parameter("metal",metal)
+	return m
+
+static func layer_tree(n:Node,l:int) -> void:
+	if n is VisualInstance3D:n.layers=l
+	for child in n.get_children():layer_tree(child,l)

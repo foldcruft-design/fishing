@@ -21,6 +21,9 @@ var last_touch:=Vector2.ZERO
 var touch_id:=-1
 var time:=0.0
 var last_state:=-1
+var quality:=1
+var weather_clock:=0.0
+var render_time:=0.0
 
 func _ready() -> void:
 	Engine.max_fps=60
@@ -44,6 +47,7 @@ func load_world(id:int) -> void:
 	add_child(world)
 	world.setup(C.LOCATIONS[id])
 	world.update_weather(sim.weather)
+	world.set_quality(quality)
 	gear=Gear.new()
 	world.add_child(gear)
 	gear.setup(sim.rod,sim.reel,sim.chair,sim.feeder)
@@ -73,7 +77,8 @@ func on_splash(p:Vector3) -> void:
 func on_catch(id:int,weight:float,reward:int) -> void:
 	gear.show_fish(id,weight)
 	sim.save()
-	world.move_camera(0,-0.10,0.18)
+	world.move_camera(0,-0.02,0.0)
+	gear.present_fish(world.camera,time)
 	ui.show_catch(id,weight,reward)
 	audio.play_fx("splash")
 func finish_catch() -> void:
@@ -109,6 +114,10 @@ func toggle_clip() -> void:
 		on_notice("Дистанция заклипсована: %.1f м." % sim.clip_distance)
 	else:
 		on_notice("Сначала сделай заброс для фиксации дистанции.")
+func set_quality(value:int) -> void:
+	quality=clampi(value,0,2)
+	world.set_quality(quality)
+
 func set_weather(value:int) -> void:
 	sim.weather=value
 	world.update_weather(value)
@@ -129,75 +138,114 @@ func equip(kind:String,id:int) -> String:
 	sim.save()
 	return "Экипировка обновлена."
 
+func _physics_process(dt:float) -> void:
+	if not is_instance_valid(ui):return
+	if in_session and ui.current_modal=="":
+		sim.tick(dt)
+
 func _process(dt:float) -> void:
 	time+=dt
 	if not is_instance_valid(ui):return
 	world.tick(dt)
 	if in_session and ui.current_modal=="":
-		sim.tick(dt)
-		world.update_time(minf(20.0,world.clock+dt*0.004))
+		weather_clock+=dt
+		if weather_clock>0.5:
+			world.update_time(minf(20.0,world.clock+weather_clock*0.004))
+			weather_clock=0.0
 		update_visual(dt)
+	elif ui.current_modal=="catch":
+		gear.present_fish(world.camera,time*4.0)
 	elif not in_session:
-		gear.rod_pose(0.04+sin(time*2.0)*0.02,0.39,-0.07)
+		gear.animate(world.camera,dt,0.025+sin(time*2.0)*0.015,0.35,-0.07,0.0,0.0,0.0)
 	if sim.state!=last_state:
 		last_state=sim.state
 		ui.update_hud()
 	ui_tick+=dt
 	if ui_tick>0.18:
 		ui_tick=0
-		if in_session: ui.update_hud()
+		if in_session:ui.update_hud()
 
 func update_visual(dt:float) -> void:
-	var bend:=0.04+sin(time*2.1)*0.025
-	var angle:=0.37
+	var bend:=0.020+sin(time*2.1)*0.012
+	var angle:=0.35
 	var target:=sim.target
 	var line_active:=false
 	var visible_feeder:=false
+	var hold:=0.0
+	var reel_speed:=0.0
 	var yaw:=lerpf(-0.07,look_yaw,0.52)
 	match sim.state:
 		sim.State.CHARGING:
-			angle=0.42+sim.power*0.53
-			bend=sim.power*0.18
+			hold=1.0
+			angle=0.43+sim.power*0.82
+			bend=sim.power*0.19
 			visible_feeder=true
 		sim.State.FLYING:
-			angle=0.26+sin(minf(sim.elapsed*1.6,PI))*0.23
+			hold=1.0
+			var t:=sim.elapsed
+			angle=0.44+0.45*exp(-t*8.0)-0.25*exp(-pow((t-0.24)*5.0,2.0))
+			bend=sin(t*19.0)*exp(-t*5.5)*0.32
 			target=sim.trajectory
 			line_active=true
 			visible_feeder=true
-		sim.State.SINKING,sim.State.WAITING:
-			angle=0.33
-			bend=sim.tension*0.45
-			target.x+=sim.drift
+			yaw=sim.aim*0.9
+		sim.State.SINKING:
+			hold=clampf(1.0-sim.elapsed*0.8,0,1)
+			angle=0.34
+			bend=sim.tension*0.52
+			target=sim.underwater_position
+			line_active=true
+			yaw=sim.aim*0.85
+		sim.State.WAITING:
+			angle=0.34
+			bend=sim.tension*0.55
+			target=sim.underwater_position
 			line_active=true
 			yaw=sim.aim*0.85
 		sim.State.BITE:
-			angle=0.36
-			bend=0.20+sim.tension*1.07
-			target.x+=sim.drift
+			angle=0.34
+			bend=sim.tension*1.36
+			target=sim.underwater_position
 			line_active=true
+			yaw=sim.aim*0.85
+		sim.State.RETRIEVING:
+			hold=1
+			angle=0.41+sin(time*2.4)*0.025
+			bend=0.17+sim.tension*0.43
+			target=sim.underwater_position
+			line_active=true
+			reel_speed=sim.reel_rate
+			visible_feeder=target.y>-0.15 and sim.distance<8.0
 			yaw=sim.aim*0.85
 		sim.State.FIGHT:
-			angle=0.55
-			bend=sim.tension*1.65
-			target=Vector3(-sin(sim.aim)*sim.distance+sin(time*2)*0.60,0.05,-cos(sim.aim)*sim.distance+0.8)
+			hold=1
+			angle=0.56+sin(time*1.6)*0.045
+			if sim.fish_fight_time<0.50:angle+=0.48*sin(sim.fish_fight_time/0.5*PI)
+			bend=sim.tension*1.51
+			target=sim.underwater_position
 			line_active=true
 			yaw=sim.aim*0.85
-			if sim.reeling: gear.handle.rotate_x(dt*14.0)
-			if sim.distance<7 and world.ripple_time>1.3: world.ripple(target)
-			if sim.distance<4.2 and not is_instance_valid(gear.fish): gear.show_fish(sim.fish_id,sim.fish_weight)
+			reel_speed=sim.reel_rate
+			if sim.distance<9 and world.ripple_time>1.6:world.ripple(Vector3(target.x,0.03,target.z))
+			if sim.distance<6.0 and not is_instance_valid(gear.fish):gear.show_fish(sim.fish_id,sim.fish_weight)
 			if is_instance_valid(gear.fish):
-				gear.fish.position=target+Vector3(0,0.05,0)
-				gear.fish.rotation.y=sin(time*5)*0.6
+				gear.fish.position=target+Vector3(0,0.08,0)
+				gear.fish.rotation.y=sim.aim+sin(time*3.1)*0.8
+				gear.fish.animate(time*11.0,0.12*sim.stamina)
 		sim.State.READY:
 			gear.hide_fish()
-	gear.rod_pose(bend,angle,yaw)
+	gear.animate(world.camera,minf(dt,0.05),bend,angle,yaw,hold,reel_speed,sim.elapsed)
 	gear.feeder.visible=visible_feeder
 	if sim.state==sim.State.CHARGING:
-		gear.feeder.position=gear.tip-Vector3.UP*0.32
+		gear.feeder.position=gear.tip-Vector3.UP*0.31+Vector3(sin(time*4)*0.035,0,cos(time*3)*0.055)
+		gear.feeder.rotation=Vector3(sin(time*4.0)*0.19,0,cos(time*3.0)*0.15)
 		target=gear.feeder.position
 		line_active=true
-	elif visible_feeder: gear.feeder.position=target
-	gear.draw_line(target,maxf(0.01,(1-sim.tension)*0.22),line_active)
+	elif visible_feeder:
+		gear.feeder.position=target
+		gear.feeder.rotation.x=sin(time*9.0)*0.4
+	gear.draw_line(target,maxf(0.01,(1-sim.tension)*minf(0.95,sim.distance*0.014+0.13)),line_active)
+	audio.set_reeling(reel_speed>0.05)
 
 func _unhandled_input(event:InputEvent) -> void:
 	if not is_instance_valid(ui):return

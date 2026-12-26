@@ -68,11 +68,37 @@ func run() -> void:
 	sim.reeling=true
 	for i in range(160):sim.tick(0.05)
 	check(sim.state==S.State.READY,"overload can break weak leader")
+	# Ballistics, sinking, line and finite retrieval.
+	var phys:=S.new()
+	phys.rng.seed=1234
+	phys.start_cast()
+	phys.tick(0.8)
+	phys.release_cast(0,Vector3(0,1.8,2))
+	phys.tick(phys.flight_duration*0.4)
+	check(phys.trajectory.y>1.8 and phys.line_paid>0,"ballistic flight rises and pays line")
+	phys.tick(phys.flight_duration)
+	check(phys.state in [S.State.SINKING,S.State.WAITING],"water contact transitions to sinking")
+	for i in range(160):
+		phys.tick(0.05)
+		if phys.state==S.State.WAITING:break
+	check(phys.state==S.State.WAITING and phys.underwater_position.y<0,"feeder settles beneath surface")
+	phys.retrieve()
+	check(phys.state==S.State.RETRIEVING and phys.distance>0,"retrieval starts instead of teleporting")
+	var before:=phys.distance
+	phys.tick(0.4)
+	check(phys.distance<before and phys.state==S.State.RETRIEVING,"retrieval advances continuously")
+	for i in range(300):
+		phys.tick(0.05)
+		if phys.state==S.State.READY:break
+	check(phys.state==S.State.READY,"retrieval finishes at shore")
 	# Instantiate the actual scene, including UI and 3D equipment.
 	var game:Node=load("res://main.tscn").instantiate()
 	root.add_child(game)
 	await process_frame
 	check(is_instance_valid(game.world.camera),"main scene has 3D camera")
+	check(is_instance_valid(game.world.reflect_camera),"planar reflection camera")
+	check(game.gear.rod_segments.size()>=40 and game.gear.guides.size()>=9,"detailed rod geometry")
+	check(is_instance_valid(game.gear.hands.right) and is_instance_valid(game.gear.hands.left),"first person hand models")
 	for i in range(C.LOCATIONS.size()):
 		game.start_session(i)
 		await process_frame

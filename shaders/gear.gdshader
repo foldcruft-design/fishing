@@ -1,0 +1,38 @@
+shader_type spatial;
+render_mode cull_disabled;
+uniform int kind=0;
+uniform vec4 base_color : source_color=vec4(0.16,0.17,0.15,1.0);
+uniform float rough=0.5;
+uniform float metal=0.0;
+varying vec3 loc;
+float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float n(vec2 p){vec2 i=floor(p);vec2 f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
+void vertex(){loc=VERTEX;}
+void fragment(){
+	vec2 p=UV;
+	float pat=1.0;
+	float gray;
+	if(kind==0){
+		vec2 q=p*vec2(50.0,90.0);
+		float w=sin((q.x+q.y)*3.14159)*sin((q.x-q.y)*3.14159);
+		pat=0.84+0.19*w+0.10*n(q*0.7);
+	}else if(kind==1){
+		vec2 q=p*vec2(80.0,42.0);
+		gray=n(q);
+		float holes=smoothstep(0.72,0.90,n(q*2.1));
+		pat=0.78+gray*0.38-holes*0.36;
+	}else if(kind==2){
+		pat=0.83+n(p*vec2(105.0,160.0))*0.28;
+	}else if(kind==3){
+		pat=0.92+sin(p.y*300.0)*0.038+n(p*vec2(9.0,100.0))*0.09;
+	}else if(kind==4){
+		float f=sin(p.x*450.0)*sin(p.y*450.0);
+		pat=0.87+f*0.055+n(p*36.0)*0.15;
+	}else if(kind==5){
+		pat=0.93+n(p*36.0)*0.10+n(p*200.0)*0.035;
+	}
+	ALBEDO=base_color.rgb*pat;
+	METALLIC=metal;
+	ROUGHNESS=rough;
+	SPECULAR=0.42;
+}

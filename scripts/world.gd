@@ -1,231 +1,369 @@
 extends Node3D
 const G = preload("res://scripts/geom.gd")
+const ATLAS = preload("res://assets/materials/shore_atlas.jpg")
 var location: Dictionary
 var water_mat: ShaderMaterial
+var sky_mat: ShaderMaterial
 var env: Environment
 var sun: DirectionalLight3D
 var camera: Camera3D
+var reflect_view: SubViewport
+var reflect_camera: Camera3D
+var reflect_clock := 0.0
 var rng := RandomNumberGenerator.new()
-var clock := 7.5
-var wind := 0.6
+var clock := 10.1
+var wind := 0.45
 var weather := 0
 var yaw := 0.0
 var pitch := -0.07
 var zoom := 0.0
 var ripple_time := 100.0
 var water_edge := 0.0
+var quality:=1
+var time_update := 0.0
+var plant_mats: Array[ShaderMaterial] = []
+var splashes: Array[Dictionary] = []
+var texture_tree: Texture2D
 
 func shore(x: float) -> float:
-	return sin(x*0.033)*2.1 + sin(x*0.085)*0.65
+	var seed := float(location.seed)
+	var extra := 1.1*sin(x*0.018) if seed==83 else 0.0
+	return sin(x*0.033)*2.1+sin(x*0.085)*0.65+0.16*sin(x*0.71+seed)+extra
 func far_shore(x: float) -> float:
-	return -float(location.bank)+sin(x*0.031)*7.0+sin(x*0.079)*3.2
+	var seed:=float(location.seed)
+	return -float(location.bank)+sin(x*0.031+seed*0.2)*7.0+sin(x*0.079)*3.2+(sin(x*0.013)*10.0 if seed==83 else 0.0)
 func height_at(x: float,z: float) -> float:
 	var near := z-shore(x)
 	var far := far_shore(x)-z
 	var h := maxf(near,far)
-	if h < 0: return maxf(-float(location.depth),h*0.18)
-	var rise := 0.78*(1.0-exp(-h*0.47))
-	var noise := (sin(x*0.19)*cos(z*0.13)*0.30+sin(x*0.43+z*0.23)*0.13)*smoothstep(3.0,12.0,h)
-	return rise + noise + maxf(h-18.0,0.0)*0.018
+	if h<0: return maxf(-float(location.depth),h*0.20)
+	var rise := 0.78*(1.0-exp(-h*0.48))
+	var terrain_noise := (sin(x*0.19)*cos(z*0.13)*0.37+sin(x*0.43+z*0.23)*0.15)*smoothstep(3.0,12.0,h)
+	var small := (sin(x*2.35+z*1.74)*0.032+sin(x*0.8-z*1.06)*0.055)*smoothstep(0.5,2.0,h)
+	return rise+terrain_noise+small+maxf(h-18.0,0.0)*0.031
 
-func setup(l: Dictionary) -> void:
-	location = l
-	rng.seed = int(l.seed)
+func setup(l:Dictionary) -> void:
+	location=l
+	rng.seed=int(l.seed)
 	environment()
 	terrain()
 	water()
 	vegetation()
-	camera = Camera3D.new()
+	camera=Camera3D.new()
 	add_child(camera)
-	camera.fov = 69.0
-	camera.near = 0.045
-	camera.far = 340.0
-	camera.current = true
+	camera.fov=65.0
+	camera.near=0.035
+	camera.far=460.0
+	camera.current=true
 	move_camera(0,0,0)
+	setup_reflection()
 	update_weather(0)
 
 func environment() -> void:
 	var world := WorldEnvironment.new()
 	add_child(world)
-	env = Environment.new()
-	var sk := Sky.new()
-	var sm := ProceduralSkyMaterial.new()
-	sm.sky_top_color = Color(0.19,0.39,0.61)
-	sm.sky_horizon_color = Color(0.79,0.82,0.77)
-	sm.ground_bottom_color = Color(0.18,0.22,0.19)
-	sm.ground_horizon_color = Color(0.73,0.76,0.71)
-	sm.sun_angle_max = 20.0
-	sk.sky_material = sm
-	env.background_mode = Environment.BG_SKY
-	env.sky = sk
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.70,0.79,0.91)
-	env.ambient_light_energy = 0.46
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.fog_enabled = true
-	env.fog_light_color = Color(0.70,0.75,0.73)
-	env.fog_density = 0.0025
-	world.environment = env
-	sun = DirectionalLight3D.new()
+	env=Environment.new()
+	var sk:=Sky.new()
+	sk.radiance_size=Sky.RADIANCE_SIZE_128
+	sky_mat=ShaderMaterial.new()
+	sky_mat.shader=preload("res://shaders/sky.gdshader")
+	sk.sky_material=sky_mat
+	env.background_mode=Environment.BG_SKY
+	env.sky=sk
+	env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color=Color(0.72,0.79,0.85)
+	env.ambient_light_energy=0.58
+	env.reflected_light_source=Environment.REFLECTION_SOURCE_SKY
+	env.tonemap_mode=Environment.TONE_MAPPER_FILMIC
+	env.fog_enabled=true
+	env.fog_light_color=Color(0.67,0.76,0.79)
+	env.fog_density=0.0015
+	world.environment=env
+	sun=DirectionalLight3D.new()
 	add_child(sun)
-	sun.rotation_degrees = Vector3(-29,-38,0)
-	sun.light_energy = 1.12
-	sun.light_color = Color(1.0,0.88,0.69)
-	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 55.0
-	# High cloud streaks, with no external textures.
-	var cloud := G.mat(Color(0.83,0.86,0.85),1.0)
-	cloud.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	for i in range(13):
-		var x := rng.randf_range(-220,220)
-		var z := rng.randf_range(-290,-110)
-		var y := rng.randf_range(70,105)
-		var c := G.ball(self,Vector3(rng.randf_range(23,51),rng.randf_range(1.2,3.8),rng.randf_range(8,21)),Vector3(x,y,z),cloud,16)
-		c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	sun.rotation_degrees=Vector3(-35,-38,0)
+	sun.light_energy=0.95
+	sun.light_color=Color(1.0,0.94,0.83)
+	sun.shadow_enabled=true
+	sun.directional_shadow_max_distance=65.0
+	sun.shadow_bias=0.035
+	sun.shadow_normal_bias=0.8
 
 func terrain() -> void:
-	var mat := ShaderMaterial.new()
-	mat.shader = preload("res://shaders/ground.gdshader")
+	var mat:=ShaderMaterial.new()
+	mat.shader=preload("res://shaders/ground.gdshader")
+	mat.set_shader_parameter("atlas",ATLAS)
 	mat.set_shader_parameter("sand",location.sand)
-	mat.set_shader_parameter("grass",Color(0.24,0.34,0.15) if int(location.seed)!=222 else Color(0.27,0.37,0.21))
-	var st := SurfaceTool.new()
+	mat.set_shader_parameter("grass",Color(0.32,0.43,0.20))
+	# High resolution near bank, several lower density stretches on the opposite bank.
+	terrain_patch(-40,40,-5,25,0.40,mat)
+	terrain_patch(-210,-40,-10,50,2.0,mat)
+	terrain_patch(40,210,-10,50,2.0,mat)
+	terrain_patch(-40,40,25,50,2.0,mat)
+	var bank:float=location.bank
+	terrain_patch(-210,210,-bank-52,-bank+15,2.0,mat)
+func terrain_patch(x0:float,x1:float,z0:float,z1:float,step:float,mat:Material) -> void:
+	var st:=SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var step := 2.0
-	for ix in range(-95,95):
-		for iz in range(-125,23):
-			var x := ix*step
-			var z := iz*step
-			var a := Vector3(x,height_at(x,z),z)
-			var b := Vector3(x+step,height_at(x+step,z),z)
-			var c := Vector3(x,height_at(x,z+step),z+step)
-			var d := Vector3(x+step,height_at(x+step,z+step),z+step)
-			for v in [a,b,c,b,d,c]:
+	for ix in range(ceili((x1-x0)/step)):
+		for iz in range(ceili((z1-z0)/step)):
+			var x:=x0+ix*step
+			var z:=z0+iz*step
+			var a:=Vector3(x,height_at(x,z),z)
+			var b:=Vector3(x+step,height_at(x+step,z),z)
+			var c:=Vector3(x,height_at(x,z+step),z+step)
+			var d:=Vector3(x+step,height_at(x+step,z+step),z+step)
+			for v:Vector3 in [a,b,c,b,d,c]:
 				st.add_vertex(v)
 	st.index()
 	st.generate_normals()
 	G.mesh(self,st.commit(),mat)
 
 func water() -> void:
-	var p := PlaneMesh.new()
-	p.size = Vector2(380,280)
-	water_mat = ShaderMaterial.new()
-	water_mat.shader = preload("res://shaders/water.gdshader")
+	var p:=PlaneMesh.new()
+	p.size=Vector2(420,360)
+	water_mat=ShaderMaterial.new()
+	water_mat.shader=preload("res://shaders/water.gdshader")
 	water_mat.set_shader_parameter("water_color",location.water)
 	water_mat.set_shader_parameter("flow",location.current)
-	var w := G.mesh(self,p,water_mat,Vector3(0,0.02,-105))
-	w.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	water_mat.set_shader_parameter("shore_seed",float(location.seed))
+	var w:=G.mesh(self,p,water_mat,Vector3(0,0.025,-143))
+	w.layers=2
+	w.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+func setup_reflection() -> void:
+	reflect_view=SubViewport.new()
+	reflect_view.size=Vector2i(640,360)
+	reflect_view.world_3d=get_world_3d()
+	reflect_view.render_target_update_mode=SubViewport.UPDATE_DISABLED
+	reflect_view.msaa_3d=Viewport.MSAA_DISABLED
+	add_child(reflect_view)
+	reflect_camera=Camera3D.new()
+	reflect_view.add_child(reflect_camera)
+	reflect_camera.current=true
+	reflect_camera.cull_mask=1
+	reflect_camera.near=0.04
+	reflect_camera.far=460.0
+	water_mat.set_shader_parameter("reflection_map",reflect_view.get_texture())
+	set_quality(1)
+	update_reflection()
+
+func set_quality(mode:int) -> void:
+	quality=clampi(mode,0,2)
+	if not is_instance_valid(reflect_view): return
+	reflect_view.size=Vector2i(384,216) if quality==1 else Vector2i(640,360)
+	water_mat.set_shader_parameter("reflection_strength",0.0 if quality==0 else 0.79)
+	reflect_view.render_target_update_mode=SubViewport.UPDATE_DISABLED if quality==0 else SubViewport.UPDATE_ONCE
+	get_viewport().msaa_3d=Viewport.MSAA_DISABLED if quality==0 else Viewport.MSAA_2X
+	sun.directional_shadow_max_distance=35.0 if quality==0 else 65.0
+func update_reflection() -> void:
+	if not is_instance_valid(reflect_camera) or quality==0: return
+	var t:=camera.global_transform
+	var x:=Vector3(t.basis.x.x,-t.basis.x.y,t.basis.x.z)
+	var y:=Vector3(-t.basis.y.x,t.basis.y.y,-t.basis.y.z)
+	var z:=Vector3(t.basis.z.x,-t.basis.z.y,t.basis.z.z)
+	reflect_camera.global_transform=Transform3D(Basis(x,y,z),Vector3(t.origin.x,0.05-t.origin.y,t.origin.z))
+	reflect_camera.fov=camera.fov
+	var size:=get_viewport().get_visible_rect().size
+	if size.y>0:
+		var width:=384 if quality==1 else 640
+		var h:=maxi(160,roundi(width*size.y/size.x))
+		if reflect_view.size!=Vector2i(width,h):reflect_view.size=Vector2i(width,h)
+	reflect_view.render_target_update_mode=SubViewport.UPDATE_ONCE
 
 func vegetation() -> void:
-	var trunk_mesh := CylinderMesh.new()
-	trunk_mesh.top_radius = 0.10
-	trunk_mesh.bottom_radius = 0.24
-	trunk_mesh.height = 1.0
-	trunk_mesh.radial_segments = 7
-	var leaf_mesh := SphereMesh.new()
-	leaf_mesh.radial_segments = 10
-	leaf_mesh.rings = 5
-	leaf_mesh.radius = 0.5
-	leaf_mesh.height = 1.0
-	var pine_mesh := CylinderMesh.new()
-	pine_mesh.top_radius = 0.12
-	pine_mesh.bottom_radius = 0.65
-	pine_mesh.height = 1.0
-	pine_mesh.radial_segments = 8
-	var trunks: Array[Transform3D] = []
-	var leaves: Array[Transform3D] = []
-	var leaf_colors: Array[Color] = []
-	var pines: Array[Transform3D] = []
-	var pine_colors: Array[Color] = []
-	for i in range(int(location.trees)):
-		var far := i < int(location.trees)*0.76
-		var x := rng.randf_range(-150,150)
-		var z := far_shore(x)-rng.randf_range(3,27) if far else rng.randf_range(11,44)
-		if not far and absf(x)<8: continue
-		var y := height_at(x,z)
-		var h := rng.randf_range(3.2,8.5)
-		var pine := rng.randf()< (0.72 if int(location.seed)==222 else 0.28)
-		trunks.append(Transform3D(Basis.IDENTITY.scaled(Vector3(h*0.21,h*0.76,h*0.21)),Vector3(x,y+h*0.36,z)))
-		if pine:
-			for j in range(3):
-				var s := h*(0.66-j*0.13)
-				var sc := Vector3(s*0.72,s,s*0.72)
-				pines.append(Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(sc),Vector3(x,y+h*(0.42+j*0.20),z)))
-				pine_colors.append(Color(0.34,0.45,0.27).lightened(rng.randf_range(0,0.16)))
-		else:
-			for j in range(4):
-				var pos := Vector3(x+rng.randf_range(-h*0.18,h*0.18),y+h*(0.69+j*0.07),z+rng.randf_range(-h*0.18,h*0.18))
-				var r := h*rng.randf_range(0.45,0.74)
-				leaves.append(Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(r,r*0.95,r)),pos))
-				leaf_colors.append(Color(0.35,0.46,0.21).lightened(rng.randf_range(0,0.22)))
-	G.batch(self,trunk_mesh,G.mat(Color(0.32,0.24,0.16)),trunks)
-	var leaf_mat := G.mat(Color.WHITE)
-	leaf_mat.vertex_color_use_as_albedo = true
-	G.batch(self,leaf_mesh,leaf_mat,leaves,leaf_colors)
-	G.batch(self,pine_mesh,leaf_mat,pines,pine_colors)
-	# Reed clusters along shore, grass tufts, pebbles.
-	var blade := CylinderMesh.new()
-	blade.top_radius = 0.0
-	blade.bottom_radius = 0.025
-	blade.height = 1.0
-	blade.radial_segments = 3
-	var blades: Array[Transform3D] = []
-	var blade_cols: Array[Color] = []
-	var stones: Array[Transform3D] = []
-	var stone_cols: Array[Color] = []
-	var rock := SphereMesh.new()
-	rock.radial_segments = 7
-	rock.rings = 3
-	for i in range(1600):
-		var x := rng.randf_range(-43,43)
-		var z := shore(x)+rng.randf_range(1.1,14.0)
-		if absf(x)<2.6 and z<8: continue
-		var y := height_at(x,z)
-		var h := rng.randf_range(0.12,0.40)
-		if z-shore(x)<2.5 and absf(x)>3.0: h *= 3.6
-		for j in range(2):
-			var b := Basis(Vector3(0.2,0,1.0).normalized(),rng.randf_range(-0.25,0.25)).scaled(Vector3(1,h,1))
-			blades.append(Transform3D(b,Vector3(x+rng.randf_range(-0.1,0.1),y+h*0.44,z)))
-			blade_cols.append(Color(0.38,0.46,0.18).lightened(rng.randf_range(0,0.18)))
-		if i%10==0:
-			var r := rng.randf_range(0.08,0.38)
-			stones.append(Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(r,r*0.47,r*0.72)),Vector3(x,y+0.02,z)))
-			stone_cols.append(Color(0.48,0.47,0.41).darkened(rng.randf_range(0,0.2)))
-	var vm := G.mat(Color.WHITE)
-	vm.vertex_color_use_as_albedo = true
-	G.batch(self,blade,vm,blades,blade_cols).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	G.batch(self,rock,vm,stones,stone_cols)
+	if ResourceLoader.exists("res://assets/materials/vegetation.webp"):
+		texture_tree=load("res://assets/materials/vegetation.webp")
+	var types: Array[Array] = [[],[],[],[]]
+	var colors: Array[Array] = [[],[],[],[]]
+	for i in range(int(location.trees)*3):
+		var far := i < int(location.trees)*2.6
+		var x := rng.randf_range(-205,205)
+		var z := far_shore(x)-rng.randf_range(1.3,36.0) if far else rng.randf_range(10,46)
+		if not far and absf(x)<7.0: continue
+		var y:=height_at(x,z)
+		var size:=rng.randf_range(5.1,13.8)
+		var r:=rng.randf()
+		var tree_type:=0
+		if int(location.seed)==222:tree_type=1 if r<0.76 else 0
+		elif int(location.seed)==83:tree_type=2 if r<0.63 else 0
+		else:tree_type=1 if r<0.34 else (2 if r>0.84 else 0)
+		var w:float=size*([0.71,0.60,1.05][tree_type])
+		var pos:=Vector3(x,y+size*0.5-0.18,z)
+		var b:=Basis(Vector3.UP,rng.randf_range(-0.25,0.25)).scaled(Vector3(w,size,1))
+		types[tree_type].append(Transform3D(b,pos))
+		colors[tree_type].append(Color.WHITE.darkened(rng.randf_range(0.0,0.24)))
+		if not far:
+			types[tree_type].append(Transform3D(Basis(Vector3.UP,PI/2).scaled(Vector3(w,size,1)),pos))
+			colors[tree_type].append(Color.WHITE.darkened(0.12))
+	# Two natural reed belts that leave an open fishing peg.
+	for i in range(145):
+		var x:=rng.randf_range(-48,48)
+		if absf(x)<3.0:continue
+		var z:=shore(x)+rng.randf_range(-0.35,1.5)
+		var h:=rng.randf_range(0.65,1.75)
+		var b:=Basis(Vector3.UP,rng.randf_range(-0.5,0.5)).scaled(Vector3(h*0.90,h,1))
+		types[3].append(Transform3D(b,Vector3(x,height_at(x,z)+h*0.47,z)))
+		colors[3].append(Color.WHITE.darkened(rng.randf_range(0.0,0.20)))
+	if texture_tree:
+		var quad:=QuadMesh.new()
+		quad.size=Vector2.ONE
+		for i in range(4):
+			var m:=ShaderMaterial.new()
+			m.shader=preload("res://shaders/tree.gdshader")
+			m.set_shader_parameter("foliage",texture_tree)
+			m.set_shader_parameter("tile",Vector2(float(i%2)*0.5,float(i/2 if i%2==0 else (i-1)/2)*0.5))
+			var transforms:Array[Transform3D]=[]
+			var tint:Array[Color]=[]
+			transforms.assign(types[i])
+			tint.assign(colors[i])
+			var mm:=G.batch(self,quad,m,transforms,tint)
+			mm.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	else:
+		# Dense textured crown mesh fallback; game still works without optional atlas.
+		var leaf:=SphereMesh.new()
+		leaf.radial_segments=12
+		leaf.rings=8
+		var tr:Array[Transform3D]=[]
+		var cc:Array[Color]=[]
+		for i in range(3):
+			for t:Transform3D in types[i]:
+				for j in range(7):
+					var pos:=t.origin+Vector3(rng.randf_range(-2,2),rng.randf_range(-1,2),rng.randf_range(-2,2))
+					tr.append(Transform3D(Basis.IDENTITY.scaled(Vector3(2.5,3.8,2.5)),pos))
+					cc.append(Color(0.16,0.26,0.10).lightened(rng.randf_range(0,0.16)))
+		var mat:=G.mat(Color.WHITE)
+		mat.vertex_color_use_as_albedo=true
+		G.batch(self,leaf,mat,tr,cc)
+	grass_and_stones()
 
-func update_weather(mode: int) -> void:
-	weather = mode
-	wind = [0.42,0.85,1.1][mode]
+func blade_mesh(reed:bool) -> ArrayMesh:
+	var st:=SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var count:=6 if reed else 8
+	for i in range(count):
+		var a:=float(i)*TAU/count+rng.randf_range(-0.22,0.22)
+		var dir:=Vector3(cos(a),0,sin(a))
+		var side:=Vector3(-sin(a),0,cos(a))
+		var h:=rng.randf_range(0.55,1.0)
+		var width:=rng.randf_range(0.032,0.079) if reed else rng.randf_range(0.028,0.055)
+		var prev_left:=Vector3.ZERO
+		var prev_right:=Vector3.ZERO
+		for j in range(5):
+			var t:=j/4.0
+			var center:=dir*(t*t*(0.43 if reed else 0.34))+Vector3.UP*h*t
+			var w:=width*(1.0-t*0.98)*(0.65+sin(t*PI)*0.5)
+			var left:=center-side*w
+			var right:=center+side*w
+			if j>0:
+				for p in [[prev_left,Vector2(0,(j-1)/4.0)],[left,Vector2(0,t)],[right,Vector2(1,t)],[prev_left,Vector2(0,(j-1)/4.0)],[right,Vector2(1,t)],[prev_right,Vector2(1,(j-1)/4.0)]]:
+					st.set_uv(p[1]);st.add_vertex(p[0])
+			prev_left=left
+			prev_right=right
+	st.generate_normals()
+	return st.commit()
+
+func grass_and_stones() -> void:
+	var normal_blades:=blade_mesh(false)
+	var reeds:=blade_mesh(true)
+	var grass_mat:=ShaderMaterial.new()
+	grass_mat.shader=preload("res://shaders/vegetation.gdshader")
+	plant_mats.append(grass_mat)
+	var reed_mat:=ShaderMaterial.new()
+	reed_mat.shader=grass_mat.shader
+	reed_mat.set_shader_parameter("is_reed",1.0)
+	plant_mats.append(reed_mat)
+	var gt:Array[Transform3D]=[]
+	var gc:Array[Color]=[]
+	var rt:Array[Transform3D]=[]
+	var rc:Array[Color]=[]
+	var stone_t:Array[Transform3D]=[]
+	var stone_c:Array[Color]=[]
+	for i in range(10500):
+		var x:=rng.randf_range(-30,30)
+		var z:=shore(x)+rng.randf_range(0.20,13.6)
+		var is_reed:=z-shore(x)<1.9 and absf(x)>2.7
+		if absf(x)<1.5 and z<6.7 and rng.randf()<0.93:continue
+		var y:=height_at(x,z)
+		var h:=rng.randf_range(0.12,0.43) if not is_reed else rng.randf_range(0.65,1.52)
+		var b:=Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(h,h,h))
+		var t:=Transform3D(b,Vector3(x,y-0.02,z))
+		var color:=Color(0.26,0.36,0.13).lerp(Color(0.55,0.58,0.24),rng.randf_range(0.0,0.64))
+		if is_reed:rt.append(t);rc.append(color)
+		else:gt.append(t);gc.append(color)
+		if i%30==0:
+			var r:=rng.randf_range(0.05,0.32)
+			stone_t.append(Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(r,r*0.5,r*0.76)),Vector3(x,y+0.01,z)))
+			stone_c.append(Color(0.36,0.34,0.29).lightened(rng.randf_range(0,0.25)))
+	G.batch(self,normal_blades,grass_mat,gt,gc).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	G.batch(self,reeds,reed_mat,rt,rc).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var rock:=SphereMesh.new()
+	rock.radial_segments=8
+	rock.rings=4
+	var mat:=G.mat(Color.WHITE)
+	mat.vertex_color_use_as_albedo=true
+	G.batch(self,rock,mat,stone_t,stone_c)
+
+func update_weather(mode:int) -> void:
+	weather=mode
+	wind=[0.35,0.76,1.05][mode]
 	water_mat.set_shader_parameter("wind",wind)
-	env.fog_density = [0.0025,0.006,0.010][mode]
+	for m in plant_mats:m.set_shader_parameter("wind",wind)
+	env.fog_density=[0.0012,0.0030,0.007][mode]
+	sky_mat.set_shader_parameter("overcast",[0.04,0.60,0.85][mode])
 	update_time(clock)
+func update_time(hour:float) -> void:
+	clock=hour
+	var day:=clampf(sin((clock-5.0)/15.0*PI),0.10,1.0)
+	sun.light_color=Color(1.0,0.72,0.48).lerp(Color(1.0,0.96,0.90),day)
+	sun.light_energy=(0.50+day*0.66)*(1.0-0.30*weather)
+	sun.rotation_degrees=Vector3(-13-day*53,-78+(clock-6)*11,0)
+	env.ambient_light_energy=(0.37+day*0.25)*(1.0-0.13*weather)
+	sky_mat.set_shader_parameter("daylight",day)
+	var direction:=sun.global_transform.basis.z.normalized()
+	sky_mat.set_shader_parameter("sun_direction",direction)
+	water_mat.set_shader_parameter("sun_direction",direction)
+	water_mat.set_shader_parameter("horizon_color",Vector3(0.66,0.76,0.80).lerp(Vector3(0.55,0.58,0.60),weather*0.22))
 
-func update_time(hour: float) -> void:
-	clock = hour
-	var day := clampf(sin((clock-5.0)/15.0*PI),0.05,1.0)
-	var warm := Color(1.0,0.75,0.53).lerp(Color(1.0,0.96,0.87),day)
-	sun.light_color = warm
-	sun.light_energy = (0.30+day*1.10)*(1.0-0.28*weather)
-	sun.rotation_degrees = Vector3(-12-day*53,-78+(clock-6)*11,0)
-	env.ambient_light_energy = (0.30+day*0.26)*(1.0-0.12*weather)
-	var sky := env.sky.sky_material as ProceduralSkyMaterial
-	sky.sky_top_color = Color(0.15,0.23,0.34).lerp(Color(0.23,0.47,0.72),day).lerp(Color(0.48,0.54,0.59),float(weather)*0.24)
-	sky.sky_horizon_color = Color(0.89,0.65,0.46).lerp(Color(0.78,0.84,0.87),day)
+func move_camera(new_yaw:float,new_pitch:float,new_zoom:float) -> void:
+	yaw=clampf(new_yaw,-0.87,0.87)
+	pitch=clampf(new_pitch,-0.48,0.28)
+	zoom=clampf(new_zoom,0,1)
+	camera.position=Vector3(-0.35,height_at(-0.35,5.1)+1.27,5.1)
+	camera.rotation=Vector3(pitch-0.09,yaw,0)
+	camera.fov=lerpf(65.0,44.0,zoom)
+	update_reflection()
 
-func move_camera(new_yaw: float,new_pitch: float,new_zoom: float) -> void:
-	yaw = clampf(new_yaw,-0.87,0.87)
-	pitch = clampf(new_pitch,-0.48,0.28)
-	zoom = clampf(new_zoom,0,1)
-	camera.position = Vector3(-0.35, height_at(-0.35,5.1)+1.27,5.1)
-	camera.rotation = Vector3(pitch-0.12,yaw,0)
-	camera.fov = lerpf(69.0,44.0,zoom)
-
-func ripple(p: Vector3) -> void:
-	ripple_time = 0
+func ripple(p:Vector3) -> void:
+	ripple_time=0
 	water_mat.set_shader_parameter("ripple_center",p)
-
-func tick(delta: float) -> void:
-	ripple_time += delta
+	if p.distance_to(camera.position)>24.0:return
+	var effect:=Node3D.new()
+	add_child(effect)
+	effect.position=p
+	var mat:=G.mat(Color(0.71,0.84,0.85),0.24,0.1)
+	var drops:Array[MeshInstance3D]=[]
+	var velocities:Array[Vector3]=[]
+	for i in range(13):
+		var drop:=G.ball(effect,Vector3(0.022,0.038,0.022),Vector3.ZERO,mat,8)
+		drop.layers=2
+		drops.append(drop)
+		velocities.append(Vector3(rng.randf_range(-0.65,0.65),rng.randf_range(0.6,1.75),rng.randf_range(-0.65,0.65)))
+	splashes.append({"node":effect,"age":0.0,"drops":drops,"vel":velocities})
+func tick(delta:float) -> void:
+	ripple_time+=delta
 	water_mat.set_shader_parameter("ripple_age",ripple_time)
+	reflect_clock+=delta
+	if reflect_clock>0.10:
+		reflect_clock=0.0
+		update_reflection()
+	for i in range(splashes.size()-1,-1,-1):
+		var s:Dictionary=splashes[i]
+		s.age+=delta
+		var t:float=s.age
+		for j in range(s.drops.size()):
+			s.drops[j].position=s.vel[j]*t+Vector3.DOWN*4.9*t*t
+			s.drops[j].visible=s.drops[j].position.y>0.0
+		if t>0.65:
+			s.node.queue_free()
+			splashes.remove_at(i)
