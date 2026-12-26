@@ -353,7 +353,7 @@ func rod_pose(bend:float,new_angle:float,new_yaw:float) -> void:
 func animate(cam:Camera3D,dt:float,bend:float,new_angle:float,new_yaw:float,hold:float,reel_speed:float,cast_phase:float) -> void:
 	grip_state=lerpf(grip_state,hold,1.0-exp(-dt*9.0))
 	var ct:=cam.global_transform
-	var desired:=ct*Vector3(0.43,-0.42,-0.43)
+	var desired:=ct*Vector3(0.29,-0.36,-0.54)
 	origin=rest_origin.lerp(desired,grip_state)
 	var stiffness:=58.0
 	bend_speed+=(bend-bend_state)*stiffness*dt

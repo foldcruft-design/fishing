@@ -24,6 +24,8 @@ var time_update := 0.0
 var plant_mats: Array[ShaderMaterial] = []
 var splashes: Array[Dictionary] = []
 var texture_tree: Texture2D
+var grass_batch:MultiMeshInstance3D
+var reeds_batch:MultiMeshInstance3D
 
 func shore(x: float) -> float:
 	var seed := float(location.seed)
@@ -67,6 +69,9 @@ func environment() -> void:
 	sk.radiance_size=Sky.RADIANCE_SIZE_128
 	sky_mat=ShaderMaterial.new()
 	sky_mat.shader=preload("res://shaders/sky.gdshader")
+	if ResourceLoader.exists("res://assets/materials/sky.jpg"):
+		sky_mat.set_shader_parameter("sky_photo",load("res://assets/materials/sky.jpg"))
+		sky_mat.set_shader_parameter("photo_strength",0.86)
 	sk.sky_material=sky_mat
 	env.background_mode=Environment.BG_SKY
 	env.sky=sk
@@ -78,6 +83,7 @@ func environment() -> void:
 	env.fog_enabled=true
 	env.fog_light_color=Color(0.67,0.76,0.79)
 	env.fog_density=0.0015
+	env.fog_sky_affect=0.08
 	world.environment=env
 	sun=DirectionalLight3D.new()
 	add_child(sun)
@@ -150,6 +156,10 @@ func setup_reflection() -> void:
 
 func set_quality(mode:int) -> void:
 	quality=clampi(mode,0,2)
+	if is_instance_valid(grass_batch):
+		grass_batch.multimesh.visible_instance_count=int(grass_batch.multimesh.instance_count*[0.43,0.78,1.0][quality])
+	if is_instance_valid(reeds_batch):
+		reeds_batch.multimesh.visible_instance_count=int(reeds_batch.multimesh.instance_count*[0.60,0.90,1.0][quality])
 	if not is_instance_valid(reflect_view): return
 	reflect_view.size=Vector2i(384,216) if quality==1 else Vector2i(640,360)
 	water_mat.set_shader_parameter("reflection_strength",0.0 if quality==0 else 0.79)
@@ -246,7 +256,7 @@ func blade_mesh(reed:bool) -> ArrayMesh:
 		var dir:=Vector3(cos(a),0,sin(a))
 		var side:=Vector3(-sin(a),0,cos(a))
 		var h:=rng.randf_range(0.55,1.0)
-		var width:=rng.randf_range(0.032,0.079) if reed else rng.randf_range(0.028,0.055)
+		var width:=rng.randf_range(0.020,0.038) if reed else rng.randf_range(0.014,0.036)
 		var prev_left:=Vector3.ZERO
 		var prev_right:=Vector3.ZERO
 		for j in range(5):
@@ -288,15 +298,17 @@ func grass_and_stones() -> void:
 		var h:=rng.randf_range(0.12,0.43) if not is_reed else rng.randf_range(0.65,1.52)
 		var b:=Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(h,h,h))
 		var t:=Transform3D(b,Vector3(x,y-0.02,z))
-		var color:=Color(0.26,0.36,0.13).lerp(Color(0.55,0.58,0.24),rng.randf_range(0.0,0.64))
+		var color:=Color(0.19,0.29,0.10).lerp(Color(0.44,0.48,0.21),rng.randf_range(0.0,0.62))
 		if is_reed:rt.append(t);rc.append(color)
 		else:gt.append(t);gc.append(color)
 		if i%30==0:
 			var r:=rng.randf_range(0.05,0.32)
 			stone_t.append(Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(r,r*0.5,r*0.76)),Vector3(x,y+0.01,z)))
 			stone_c.append(Color(0.36,0.34,0.29).lightened(rng.randf_range(0,0.25)))
-	G.batch(self,normal_blades,grass_mat,gt,gc).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	G.batch(self,reeds,reed_mat,rt,rc).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	grass_batch=G.batch(self,normal_blades,grass_mat,gt,gc)
+	grass_batch.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	reeds_batch=G.batch(self,reeds,reed_mat,rt,rc)
+	reeds_batch.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var rock:=SphereMesh.new()
 	rock.radial_segments=8
 	rock.rings=4

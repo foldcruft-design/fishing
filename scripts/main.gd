@@ -78,6 +78,10 @@ func on_catch(id:int,weight:float,reward:int) -> void:
 	gear.show_fish(id,weight)
 	sim.save()
 	world.move_camera(0,-0.02,0.0)
+	gear.origin=gear.rest_origin
+	gear.rod_pose(0.02,0.33,-0.07)
+	gear.draw_line(Vector3.ZERO,0,false)
+	gear.feeder.visible=false
 	gear.present_fish(world.camera,time)
 	ui.show_catch(id,weight,reward)
 	audio.play_fx("splash")
