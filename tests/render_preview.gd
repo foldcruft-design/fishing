@@ -3,7 +3,7 @@ extends SceneTree
 func _initialize() -> void:
 	call_deferred("run")
 func shot(name:String) -> void:
-	for i in range(4):
+	for i in range(3):
 		await process_frame
 		await RenderingServer.frame_post_draw
 	var im:=root.get_texture().get_image()
@@ -59,9 +59,11 @@ func run() -> void:
 	await shot("10-pause")
 	game.ui.resume()
 	game.sim.choose_fish()
-	game.sim.strike_time=20.
+	game.set_physics_process(false)
+	game.sim.elapsed=.21
 	game.ui.sync()
 	await shot("11-strike")
+	game.set_physics_process(true)
 	for i in range(6):
 		game.sim.state=game.sim.State.LANDED
 		game.sim.fish_weight=[.49,1.56,1.8,.65,.56,1.3][i]

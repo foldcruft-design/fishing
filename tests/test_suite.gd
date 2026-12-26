@@ -27,6 +27,13 @@ func drag(node:Control,id:int,p:Vector2) -> void:
 	event.position=node.get_global_transform_with_canvas()*p
 	node._input(event)
 
+func pointer(id:int,pos:Vector2,down:bool) -> void:
+	var e:=InputEventScreenTouch.new()
+	e.index=id
+	e.position=pos
+	e.pressed=down
+	root.push_input(e,true)
+
 func run() -> void:
 	var sim:=S.new()
 	var dest:=Vector3(3,.035,-16)
@@ -191,6 +198,28 @@ func run() -> void:
 		check(absf(game.sim.turns-before-1.)<.003,"one circular gesture "+str(sign_v))
 		before=game.sim.turns
 		touch(dial,3,p,true)
+	await process_frame
+	var slider:Control=game.ui.drag
+	var target:Vector2=slider.get_global_transform_with_canvas()*(slider.size*Vector2(.3,.5))
+	pointer(1,target,true)
+	pointer(1,target,false)
+	check(dial.finger==3 and game.sim.drag<.45,"adjust clutch while cranking")
+	game.sim.choose_fish()
+	game.ui.sync()
+	target=game.ui.strike.get_global_transform_with_canvas()*(game.ui.strike.size*.5)
+	pointer(2,target,true)
+	pointer(2,target,false)
+	check(dial.finger==3 and game.sim.state==S.State.FIGHT,"second thumb can strike during rotation")
+	game.sim.choose_fish()
+	var start:=Vector2(556,438)
+	pointer(2,start,true)
+	var up:=InputEventScreenDrag.new()
+	up.index=2
+	up.relative=Vector2(5,-88)
+	up.position=start+up.relative
+	root.push_input(up,true)
+	pointer(2,up.position,false)
+	check(game.sim.state==S.State.FIGHT,"swipe strikes during rotation")
 	game.ui.show_pause()
 	check(dial.finger==-1 and not game.ui.hud.visible,"pause clears pointer")
 	game.ui.resume()
@@ -202,7 +231,7 @@ func run() -> void:
 		check(game.gear.fish.species==i and game.gear.hands.cup_l.visible,"predator mesh "+str(i))
 		game.gear.hide_fish()
 	game.audio.toggle()
-	await create_timer(.15).timeout
+	await create_timer(.75).timeout
 	game.queue_free()
 	await process_frame
 	print("TESTS PASSED: %d"%checks if failures==0 else "TESTS FAILED: %d"%failures)

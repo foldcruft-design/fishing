@@ -15,6 +15,7 @@ float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float n(vec2 p){vec2 i=floor(p);vec2 f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
 void vertex(){w=(MODEL_MATRIX*vec4(VERTEX,1)).xyz;}
 void fragment(){
+	if(CAMERA_POSITION_WORLD.y<0. && w.y<.025){discard;}
 	float coarse=n(w.xz*.35);
 	float wet=1.-smoothstep(.04,.31,w.y+.04*n(w.xz*4.));
 	float trail=1.-smoothstep(.75,2.25,abs(w.x+.4*sin(w.z*.9)));

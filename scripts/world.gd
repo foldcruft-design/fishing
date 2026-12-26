@@ -497,7 +497,9 @@ func details() -> void:
 			var r:=rng.randf_range(.16,.88) if id==151 else rng.randf_range(.1,.45)
 			if opening(x) and i%6!=0:continue
 			stones.append(Transform3D(Basis(Vector3.UP,rng.randf()*PI).scaled_local(Vector3(r*1.7,r*.73,r)),Vector3(x,-r*.12,z)))
-		G.batch(self,rock,G.mat(Color(.29,.30,.27),.53),stones)
+		var stone:=ShaderMaterial.new()
+		stone.shader=preload("res://shaders/river.gdshader")
+		G.batch(self,rock,stone,stones)
 	if id in [336,83,43]:
 		var leaf:=CylinderMesh.new()
 		leaf.height=.01
@@ -518,7 +520,10 @@ func details() -> void:
 						var a:=k*PI/3
 						var petal:=G.ball(self,Vector3(.048,.038,.085),p+Vector3(sin(a)*.026,.018,cos(a)*.026),G.mat(Color(.95,.90,.76)))
 						petal.rotation.y=a
-		G.batch(self,leaf,G.mat(Color(.22,.39,.15),.53),pads)
+		var pad:=ShaderMaterial.new()
+		pad.shader=preload("res://shaders/river.gdshader")
+		pad.set_shader_parameter("pad",true)
+		G.batch(self,leaf,pad,pads)
 	if id in [43,105,222]:
 		for j in range(3):
 			var boat:=Node3D.new()

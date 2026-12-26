@@ -59,6 +59,8 @@ func make_hand(parent:Node3D,pose_name:String,side:int) -> Node3D:
 		push_error("Missing mesh. Run python tools/gloves.py")
 	var p:=Vector3(0.032,-0.033,0.101) if pose_name=="cup" else Vector3(0.043,-0.023,0.101)
 	G.path(root,[p-Vector3(0,0,.009),p,p+Vector3(0,0,.024),p+Vector3(0,0,.05)],[Vector2(.039,.032),Vector2(.041,.033),Vector2(.040,.034),Vector2(.042,.036)],cuff,32)
+	# A closed elastic cuff bridges the rotating sleeve at all wrist angles.
+	G.ball(root,Vector3(.087,.077,.081),p+Vector3(0,0,.033),cuff,32)
 	for z in [0.002,0.019,0.023]:
 		var band:=G.ring(root,p+Vector3(0,0,z),.041,.0015,sleeve)
 		band.rotation.x=PI/2
@@ -67,8 +69,8 @@ func make_hand(parent:Node3D,pose_name:String,side:int) -> Node3D:
 	return root
 
 func make_arm() -> MeshInstance3D:
-	var pts:=[]
-	var radii:=[]
+	var pts:=[Vector3(0,0,-.013),Vector3(0,0,-.009)]
+	var radii:=[.001,.031]
 	for i in range(40):
 		var t:=i/39.0
 		pts.append(Vector3(0,0,t*.70))
@@ -112,8 +114,8 @@ func show_catch(cam:Camera3D,fish:Node3D,L:float) -> void:
 	var ct:=cam.global_transform
 	var b:=ct.basis*Basis(Vector3.FORWARD,-0.13)
 	var depth:float=fish.body_depth
-	right.global_transform=Transform3D(b,fish.global_position+ct.basis*Vector3(L*0.225,-depth*.88,L*.052))
-	left.global_transform=Transform3D(ct.basis*Basis(Vector3.FORWARD,0.15),fish.global_position+ct.basis*Vector3(-L*0.255,-depth*.78,L*.044))
+	right.global_transform=Transform3D(b,fish.global_position+ct.basis*Vector3(L*0.222,-depth*.97-.006,L*.05))
+	left.global_transform=Transform3D(ct.basis*Basis(Vector3.FORWARD,0.15),fish.global_position+ct.basis*Vector3(-L*0.251,-depth*.86-.004,L*.04))
 	place_arm(right_arm,right.global_transform*Vector3(0.032,-0.033,0.125),ct*Vector3(0.53,-0.72,0.04))
 	place_arm(left_arm,left.global_transform*Vector3(-0.032,-0.033,0.125),ct*Vector3(-0.64,-0.68,0.04))
 

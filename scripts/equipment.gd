@@ -199,27 +199,35 @@ func build_reel(index:int,rod_index:int,silver:Material) -> void:
 	lathe(spool,[[-22,19],[-21.9,21.2]],chrome)
 	lathe(spool,[[-26,0],[-25,12],[-23,16],[-21,17]],graphite)
 	G.ball(spool,Vector3(.006,.026,.008),Vector3(0,0,-.025),metal,24)
-	var braid:=G.gear_mat(3,Color("788889"),.56,.12)
+	var braid:=G.gear_mat(7,Color("424956") if index==4 else Color("556752"),.58,.13)
 	lathe(spool,[[-18,20],[-17,22.4],[-1,22.4],[0,20]],braid)
 	for z in [2,13]:
 		lathe(spool,[[z,23.55],[z+1.25,23.55]],anodized)
-	for j in range(8):
-		var a:=j*TAU/8.+.39
-		var slot:=G.ball(spool,Vector3(.002,.003,.012),Vector3(.0232*cos(a),.0232*sin(a),.010),graphite)
+	var vents:=8 if index==4 else (12 if index<2 else 10)
+	for j in range(vents):
+		var a:=(j+.5)*TAU/vents
+		var slot:=G.ball(spool,Vector3(.002,.003 if index==4 else .0018,.012),Vector3(.0232*cos(a),.0232*sin(a),.010),graphite)
 		slot.rotation.z=a
 	engraving(spool,data.size,Vector3(-.0238,0,.008),.0035,Color.WHITE,PI/2)
 	handle=Node3D.new()
 	case_root.add_child(handle)
 	handle.position=Vector3(-.020,0,.019)
 	var arm:float=data.arm*.001/reel_size
+	G.tube(handle,Vector3.ZERO,Vector3.LEFT*.009,.0063,housing,.006,24)
+	G.tube(handle,Vector3.LEFT*.007,Vector3.LEFT*.009,.0065,chrome,.006,24)
+	for side in [-1,1]:
+		var start:=Vector3(0,-.012,.013)
+		G.tube(case_root,start+Vector3.RIGHT*side*.011,start+Vector3.RIGHT*side*.015,.0024,metal,.002,16)
+		G.tube(case_root,start+Vector3.RIGHT*side*.015,start+Vector3.RIGHT*side*.016,.0015,graphite,.0014,6)
+
 	G.path(handle,[Vector3.ZERO,Vector3(-.007,.001,0),Vector3(-.011,.006,0),Vector3(-.014,arm*.39,0),Vector3(-.020,arm*.72,0),Vector3(-.026,arm-.004,0),Vector3(-.029,arm,0)],[.007,.007,.005,.0046,.0036,.003,.0045],housing,24)
 	G.tube(handle,Vector3(-.026,arm,0),Vector3(-.046,arm,0),.004,chrome,.003,24)
 	knob=Node3D.new()
 	handle.add_child(knob)
 	knob.position=Vector3(-.046,arm,0)
-	G.ball(knob,Vector3(.028,.017,.024),Vector3.ZERO,black,32)
+	G.ball(knob,Vector3(.031,.017,.022) if index>=3 else Vector3(.026,.015,.020),Vector3.ZERO,black,32)
 	G.tube(knob,Vector3(-.011,0,0),Vector3(-.014,0,0),.006,chrome,.005,24)
-	G.tube(knob,Vector3(-.014,0,0),Vector3(-.015,0,0),.0038,graphite,.0033,20)
+	G.tube(knob,Vector3(-.014,0,0),Vector3(-.016,0,0),.0038,graphite,.0033,20)
 
 func build_lure(idx:int) -> void:
 	lure_node=Node3D.new()

@@ -18,6 +18,10 @@ var zone:Label
 var strike:Button
 var clutch:Label
 var drag: HSlider
+var less:Button
+var more:Button
+var hud_pointer:=-1
+var sliding:=false
 var window:ProgressBar
 var scroll_pos:=0
 var preview_camera:Camera3D
@@ -205,9 +209,11 @@ func build_hud() -> void:
 	drag.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	drag.value_changed.connect(func(value):game.sim.drag=value)
 	drag.drag_ended.connect(func(changed):game.sim.save())
-	row.add_child(button("−",func():drag.value-=.03;game.sim.save(),54,54))
+	less=button("−",func():drag.value-=.03;game.sim.save(),54,54)
+	row.add_child(less)
 	row.add_child(drag)
-	row.add_child(button("+",func():drag.value+=.03;game.sim.save(),54,54))
+	more=button("+",func():drag.value+=.03;game.sim.save(),54,54)
+	row.add_child(more)
 	hud.visible=false
 
 func marker_tick() -> void:
@@ -272,6 +278,7 @@ func modal_start(kind:String,shade:=.73) -> Control:
 	dial.clear()
 	game.audio.set_reeling(false)
 	game.touch=-1
+	hud_pointer=-1
 	game.marker_tap=-10.
 	current_modal=kind
 	modal=Control.new()
@@ -459,7 +466,7 @@ func preview(view:HBoxContainer) -> void:
 	picture.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	box.add_child(picture)
 	var viewport:=SubViewport.new()
-	viewport.size=Vector2i(848,656)
+	viewport.size=Vector2i(884,800)
 	viewport.own_world_3d=true
 	viewport.msaa_3d=Viewport.MSAA_2X
 	picture.add_child(viewport)
@@ -473,10 +480,10 @@ func preview(view:HBoxContainer) -> void:
 	var env:=Environment.new()
 	cam.environment=env
 	env.background_mode=Environment.BG_COLOR
-	env.background_color=Color("51616a")
+	env.background_color=Color("40525c")
 	env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color=Color("d9e7fa")
-	env.ambient_light_energy=1.1
+	env.ambient_light_energy=.93
 	for d in [Vector3(-1,1,-1),Vector3(1,.6,1),Vector3(-1,-.3,1)]:
 		var light:=DirectionalLight3D.new()
 		viewport.add_child(light)
@@ -490,12 +497,12 @@ func preview(view:HBoxContainer) -> void:
 	gear.hands.visible=false
 	gear.lure_node.visible=tab==2
 	gear.rod_root.visible=tab!=2
-	gear.handle.rotation.x=PI-.32
-	gear.rotor.rotation.z=-1.24
+	gear.handle.rotation.x=PI+.61
+	gear.rotor.rotation.z=1.22
 	gear.lure_node.rotation.x=.24
-	preview_center=[Vector3(0,-.045,-.238),gear.reel_root.position+Vector3(-.011,-.055,-.008),Vector3.ZERO][tab]
-	preview_scale=[.70,.291,.154][tab]
-	orbit=[-.1,-.55,-.37][tab]
+	preview_center=[Vector3(0,-.045,-.238),gear.reel_root.position+Vector3(-.011,-.061,-.008),Vector3.ZERO][tab]
+	preview_scale=[.70,.316,.154][tab]
+	orbit=[-.1,-.48,-.37][tab]
 	zoom=1.
 	update_view()
 	picture.gui_input.connect(rotate_view)
@@ -644,3 +651,31 @@ func show_stats() -> void:
 	for pair in [["Забросы",s.casts],["Поклёвки",s.bites],["Пропущенные удары",s.missed],["Поймано",session_fish()]]:
 		v.add_child(label("%s     %d"%pair,22))
 	v.add_child(button("Вернуться к паузе",show_pause))
+
+# Mouse emulation maps a single finger. Keep the second thumb independent from the dial.
+func over(control:Control,pos:Vector2) -> bool:
+	return control.is_visible_in_tree() and Rect2(Vector2.ZERO,control.size).has_point(control.get_global_transform_with_canvas().affine_inverse()*pos)
+
+func slide_drag(pos:Vector2) -> void:
+	var local:Vector2=drag.get_global_transform_with_canvas().affine_inverse()*pos
+	drag.value=lerpf(drag.min_value,drag.max_value,clampf((local.x-8.)/maxf(drag.size.x-16.,1.),0.,1.))
+
+func _input(e:InputEvent) -> void:
+	if not (e is InputEventScreenTouch or e is InputEventScreenDrag):return
+	if not is_instance_valid(hud) or not hud.visible:return
+	if e.index==hud_pointer:
+		if e is InputEventScreenDrag and sliding:slide_drag(e.position)
+		if e is InputEventScreenTouch and not e.pressed:
+			hud_pointer=-1
+			if sliding:game.sim.save()
+		get_viewport().set_input_as_handled()
+		return
+	if hud_pointer!=-1 or not (e is InputEventScreenTouch and e.pressed):return
+	sliding=over(drag,e.position)
+	if sliding:slide_drag(e.position)
+	elif over(strike,e.position):game.sim.hook()
+	elif over(less,e.position):less.pressed.emit()
+	elif over(more,e.position):more.pressed.emit()
+	else:return
+	hud_pointer=e.index
+	get_viewport().set_input_as_handled()

@@ -28,6 +28,8 @@ void fragment(){
 	}else if(kind==4){
 		float f=sin(p.x*450.0)*sin(p.y*450.0);
 		pat=0.87+f*0.055+n(p*36.0)*0.15;
+	}else if(kind==7){
+		pat=.82+.17*sin(p.y*349.+1.8*sin(p.x*19.))+.09*n(p*150.);
 	}else if(kind==5){
 		pat=0.93+n(p*36.0)*0.10+n(p*200.0)*0.035;
 	}
