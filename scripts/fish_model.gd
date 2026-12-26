@@ -12,11 +12,12 @@ func create(id:int,weight:float) -> void:
 	species=id
 	var info:Dictionary=C.FISH[id]
 	fish_length=clampf(pow(weight/0.85,1.0/3.0)*0.37,0.16,0.84)
+	if id==1:fish_length*=1.33
 	var L:=fish_length
 	var profile:float=info.body
 	# Anatomical cross-sections, tail root to snout. Bream has a high back,
 	# roach/ide narrow head, carp a deep body and thick caudal peduncle.
-	var width:=0.105 if id in [0,2,6] else (0.157 if id in [3,4] else 0.125)
+	var width:=0.105 if id in [0,3,4] else .078
 	body_depth=L*0.18*profile
 	body_mat=ShaderMaterial.new()
 	body_mat.shader=preload("res://shaders/fish.gdshader")
@@ -24,6 +25,7 @@ func create(id:int,weight:float) -> void:
 	body_mat.set_shader_parameter("species_color",info.color)
 	body_mat.set_shader_parameter("body_height",body_depth)
 	body_mat.set_shader_parameter("length",L)
+	body_mat.set_shader_parameter("species_id",id)
 	var sections=[
 		Vector4(-0.455,0.035,0.048,-0.020),
 		Vector4(-0.37,0.055,0.075,-0.022),
@@ -54,7 +56,7 @@ func create(id:int,weight:float) -> void:
 		for j in range(sides+1):
 			var angle:=j*TAU/sides
 			var y:=sin(angle)*maxf(s.z,0.008)*profile+s.w
-			if id==6:y*=0.77
+			if id==1 and s.x>.31:y=y*.7-.007
 			var z:=cos(angle)*maxf(s.y,0.008)*width/0.125
 			ring.append(Vector3(s.x,y,z)*L)
 		pts.append(ring)
@@ -67,13 +69,13 @@ func create(id:int,weight:float) -> void:
 	st.generate_normals()
 	st.generate_tangents()
 	G.mesh(self,st.commit(),body_mat)
-	var fincol:=Color(0.47,0.21,0.13) if id in [1,5] else (Color(0.36,0.28,0.18) if id in [3,4] else Color(0.32,0.35,0.30))
+	var fincol:=Color(0.47,0.21,0.13) if id in [0,3,4] else (Color(0.36,0.28,0.18) if id in [3,4] else Color(0.32,0.35,0.30))
 	# Fan-shaped, gently cambered fins with individual radial rays.
 	fin(Vector3(-0.438,0,0),[Vector3(-0.60,0.151,0.0),Vector3(-0.57,0.061,0.0),Vector3(-0.52,0,0),Vector3(-0.57,-0.061,0.0),Vector3(-0.61,-0.145,0)],L,fincol)
 	var dr:=0.28*profile
-	var dorsal_end: float = -0.27 if id==4 else -0.16
+	var dorsal_end: float = -0.27 if id==1 else -0.16
 	fin(Vector3(-0.025,0.152*profile,0),[Vector3(0.09,0.175*profile,0),Vector3(0.015,dr,0),Vector3(-0.085,dr*0.88,0),Vector3(dorsal_end,0.138*profile,0)],L,fincol.darkened(0.13))
-	var anal_end:float=-0.34 if id in [0,2,6] else -0.25
+	var anal_end:float=-0.34 if id in [1,5] else -0.25
 	fin(Vector3(-0.045,-0.155*profile,0),[Vector3(-0.14,-0.24*profile,0),Vector3(-0.23,-0.19*profile,0),Vector3(anal_end,-0.085*profile,0)],L,fincol)
 	for sign in [-1,1]:
 		fin(Vector3(0.20,-0.055*profile,sign*0.075),[Vector3(0.06,-0.155*profile,sign*0.14),Vector3(-0.10,-0.13*profile,sign*0.16),Vector3(-0.01,-0.07*profile,sign*0.12)],L,fincol)
@@ -82,7 +84,7 @@ func create(id:int,weight:float) -> void:
 		var eye_pos:=Vector3(0.356,0.041*profile,sign*0.066*width/0.125)*L
 		var socket:=G.mat(Color(0.25,0.26,0.21),0.40)
 		G.ball(self,Vector3(0.069,0.069,0.019)*L,eye_pos,socket,24)
-		var iris:=G.mat(Color(0.57,0.26,0.10) if id==1 else Color(0.62,0.51,0.28),0.22,0.15)
+		var iris:=G.mat(Color(0.57,0.26,0.10) if id==0 else Color(0.62,0.51,0.28),0.22,0.15)
 		G.ball(self,Vector3(0.056,0.056,0.017)*L,eye_pos+Vector3(0,0,sign*0.009*L),iris,24)
 		G.ball(self,Vector3(0.031,0.033,0.010)*L,eye_pos+Vector3(0.002*L,0,sign*0.017*L),G.mat(Color(0.012,0.015,0.012),0.13),20)
 		var gillmat:=G.mat(info.color.darkened(0.42),0.52)
@@ -92,8 +94,12 @@ func create(id:int,weight:float) -> void:
 		G.path(self,points,[0.001*L,0.003*L,0.0028*L,0.001*L],gillmat,8)
 		var lippts:Array=[Vector3(0.485,-0.034,sign*0.017)*L,Vector3(0.500,-0.034,sign*0.009)*L,Vector3(0.508,-0.038,0)*L]
 		G.path(self,lippts,[0.002*L,0.003*L,0.0015*L],G.mat(info.color.darkened(0.38),0.50),8)
-		if id==4:
-			G.path(self,[Vector3(0.476,-0.045,sign*0.015)*L,Vector3(0.487,-0.082,sign*0.034)*L,Vector3(0.454,-0.094,sign*0.045)*L],[0.004*L,0.0028*L,0.0007*L],G.mat(info.color.darkened(0.30)),8)
+	if id in [0,2]:
+		var fan:=[]
+		for j in range(15):
+			var t:=j/14.
+			fan.append(Vector3(.203-.218*t,(.195+.109*sin(PI*(.16+.84*t))+.035*(j%2))*profile,0))
+		fin(Vector3(.105,.142*profile,0),fan,L,fincol.darkened(.32))
 	G.layer_tree(self,4)
 
 func fin(root_point:Vector3,edge:Array,L:float,c:Color) -> void:

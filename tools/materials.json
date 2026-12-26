@@ -138,5 +138,65 @@
     "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/extra/Tonemapped%20JPG/qwantani_dusk_1_puresky.jpg",
     "md5": "94379aca73b533d0b5c94b6133c2cf5d",
     "size": 14934298
+  },
+  "8_Diffuse": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/dry_river_pebbles/dry_river_pebbles_diff_4k.jpg",
+    "md5": "9652f8ec51dcdab9f57a1e781728a49e",
+    "size": 12143878
+  },
+  "8_nor_gl": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/dry_river_pebbles/dry_river_pebbles_nor_gl_2k.jpg",
+    "md5": "d4c8a8ce8b37105c5fb42f047b6ad05e",
+    "size": 4113113
+  },
+  "8_arm": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/dry_river_pebbles/dry_river_pebbles_arm_2k.jpg",
+    "md5": "6393f9b78682a157d41a74fefc8db143",
+    "size": 2885568
+  },
+  "9_Diffuse": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/forest_ground_04/forest_ground_04_diff_4k.jpg",
+    "size": 16611792,
+    "md5": "68d76337ff8aebe1853dd20783b26008"
+  },
+  "9_nor_gl": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/forest_ground_04/forest_ground_04_nor_gl_2k.jpg",
+    "size": 5288849,
+    "md5": "5fa9256955e7bfa40a0269b4965ce646"
+  },
+  "9_arm": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/forest_ground_04/forest_ground_04_arm_2k.jpg",
+    "size": 3418726,
+    "md5": "c688030cc91fbaab71cbc71fc6b280fe"
+  },
+  "10_Diffuse": {
+    "size": 15548852,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/brown_mud_leaves_01/brown_mud_leaves_01_diff_4k.jpg",
+    "md5": "202df9690c111c6b3c4c5165fc95fb59"
+  },
+  "10_nor_gl": {
+    "size": 5688696,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/brown_mud_leaves_01/brown_mud_leaves_01_nor_gl_2k.jpg",
+    "md5": "eb2c704d2889e1e5a53148dc6a2ebdf4"
+  },
+  "10_arm": {
+    "size": 3697743,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/brown_mud_leaves_01/brown_mud_leaves_01_arm_2k.jpg",
+    "md5": "62ef9ac8da61a02f78e05d35ad05438d"
+  },
+  "11_Diffuse": {
+    "size": 9067116,
+    "md5": "dc4dbd56d49f3278d1fcde8e58159a84",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/aerial_grass_rock/aerial_grass_rock_diff_4k.jpg"
+  },
+  "11_nor_gl": {
+    "size": 3799025,
+    "md5": "0c5423ce365169df7c242933b5137696",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/aerial_grass_rock/aerial_grass_rock_nor_gl_2k.jpg"
+  },
+  "11_arm": {
+    "size": 945301,
+    "md5": "1491ee517b5cf713639f3add1b91c933",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/aerial_grass_rock/aerial_grass_rock_arm_2k.jpg"
   }
 }

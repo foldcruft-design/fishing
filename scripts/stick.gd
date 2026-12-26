@@ -18,15 +18,15 @@ func _gui_input(e:InputEvent) -> void:
 func _input(e:InputEvent) -> void:
 	if not is_visible_in_tree():return
 	if e is InputEventScreenTouch:
-		if e.pressed and finger<0 and get_global_rect().has_point(e.position):
+		if e.pressed and finger<0 and Rect2(Vector2.ZERO,size).has_point(get_global_transform_with_canvas().affine_inverse()*e.position):
 			finger=e.index
-			aim(e.position-global_position)
+			aim(get_global_transform_with_canvas().affine_inverse()*e.position)
 			get_viewport().set_input_as_handled()
 		elif not e.pressed and finger==e.index:
 			clear()
 			get_viewport().set_input_as_handled()
 	elif e is InputEventScreenDrag and finger==e.index:
-		aim(e.position-global_position)
+		aim(get_global_transform_with_canvas().affine_inverse()*e.position)
 		get_viewport().set_input_as_handled()
 func _draw() -> void:
 	var c:=size*.5

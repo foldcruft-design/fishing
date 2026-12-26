@@ -5,10 +5,10 @@ const Pack=preload("res://scripts/material_pack.gd")
 var ground:ShaderMaterial
 var loaded_quality:=-1
 var sky_id:=-1
-var walking:=false
+var walking:=true
 var foot:=Vector2(0,5.1)
 var bob:=0.0
-var eye_height:=1.19
+var eye_height:=1.64
 var trunks:Array[Vector2]=[]
 var location: Dictionary
 var water_mat: ShaderMaterial
@@ -60,6 +60,7 @@ func setup(l:Dictionary) -> void:
 	terrain()
 	water()
 	vegetation()
+	details()
 	camera=Camera3D.new()
 	add_child(camera)
 	camera.fov=65.0
@@ -221,8 +222,8 @@ func vegetation() -> void:
 		var size:=rng.randf_range(5.1,14.8)*(1.03+0.29*sin(x*.053+location.seed))
 		var r:=rng.randf()
 		var tree_type:=0
-		if int(location.seed)==222:tree_type=1 if r<0.76 else 0
-		elif int(location.seed)==83:tree_type=2 if r<0.63 else 0
+		if int(location.seed) in [222,105]:tree_type=1 if r<0.76 else 0
+		elif int(location.seed) in [83,336]:tree_type=2 if r<0.63 else 0
 		else:tree_type=1 if r<0.34 else (2 if r>0.84 else 0)
 		var w:float=size*([0.71,0.60,1.05][tree_type])
 		var pos:=Vector3(x,y+size*0.5-0.18,z)
@@ -235,7 +236,7 @@ func vegetation() -> void:
 	# Two natural reed belts that leave an open fishing peg.
 	for i in range(145):
 		var x:=rng.randf_range(-48,48)
-		if absf(x)<3.0:continue
+		if opening(x):continue
 		var z:=shore(x)+rng.randf_range(-0.35,1.5)
 		var h:=rng.randf_range(0.8,1.95)
 		var b:=Basis(Vector3.UP,rng.randf_range(-0.5,0.5)).scaled(Vector3(h*0.90,h,1))
@@ -317,10 +318,10 @@ func grass_and_stones() -> void:
 	var stone_t:Array[Transform3D]=[]
 	var stone_c:Array[Color]=[]
 	for i in range(15300):
-		var x:=rng.randf_range(-9,9) if i%3==0 else rng.randf_range(-30,30)
+		var x:=rng.randf_range(-9,9) if i%3==0 else rng.randf_range(-37,37)
 		var z:=shore(x)+rng.randf_range(0.20,8.5 if i%3==0 else 13.6)
-		var is_reed:=z-shore(x)<1.9 and absf(x)>2.7
-		if absf(x)<1.57 and z<6.7 and rng.randf()<0.986:continue
+		var is_reed:=z-shore(x)<1.9 and not opening(x)
+		if opening(x) and z<6.7 and rng.randf()<0.986:continue
 		var y:=height_at(x,z)
 		var h:=rng.randf_range(0.15,0.46) if not is_reed else rng.randf_range(0.65,1.52)
 		var b:=Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(h,h,h))
@@ -341,7 +342,7 @@ func grass_and_stones() -> void:
 	var heads:Array[Transform3D]=[]
 	for i in range(210):
 		var x:=rng.randf_range(-18.,18.)
-		if absf(x)<2.78:continue
+		if opening(x):continue
 		var z:=shore(x)+rng.randf_range(-.25,1.15)
 		var root:=Vector3(x,height_at(x,z),z)
 		var h:=rng.randf_range(.8,1.69)
@@ -441,12 +442,8 @@ func tick(delta:float) -> void:
 
 # A continuous walking strip follows the same heightfield that draws the visible bank.
 func walk_to(p:Vector2) -> void:
-	p.x=clampf(p.x,-27.,27.)
+	p.x=clampf(p.x,-36.,36.)
 	p.y=clampf(p.y,shore(p.x)+.28,15.8)
-	for obstacle:Vector2 in [Vector2(0,5.1),Vector2(-.92,4.35),Vector2(-1.12,2.95),Vector2(.44,3.54)]:
-		var delta:=p-obstacle
-		var r:=.57 if obstacle.y>4.0 else .34
-		if delta.length()<r:p=obstacle+(delta.normalized() if delta.length()>.001 else Vector2.RIGHT)*r
 	for obstacle in trunks:
 		var delta:=p-obstacle
 		if delta.length()<.48:p=obstacle+delta.normalized()*.48
@@ -483,3 +480,56 @@ func near_grove() -> void:
 	var quad:=QuadMesh.new()
 	quad.size=Vector2.ONE
 	G.batch(self,quad,foliage,cards)
+
+func opening(x:float) -> bool:
+	return absf(x)<2.8 or absf(absf(x)-23.)<3.6
+
+func details() -> void:
+	var id:=int(location.seed)
+	if id in [151,222,105]:
+		var rock:=SphereMesh.new()
+		rock.radial_segments=12
+		rock.rings=7
+		var stones:Array[Transform3D]=[]
+		for i in range(125):
+			var x:=rng.randf_range(-34.,34.)
+			var z:=shore(x)-rng.randf_range(.2,8. if id==151 else 2.)
+			var r:=rng.randf_range(.16,.88) if id==151 else rng.randf_range(.1,.45)
+			if opening(x) and i%6!=0:continue
+			stones.append(Transform3D(Basis(Vector3.UP,rng.randf()*PI).scaled_local(Vector3(r*1.7,r*.73,r)),Vector3(x,-r*.12,z)))
+		G.batch(self,rock,G.mat(Color(.29,.30,.27),.53),stones)
+	if id in [336,83,43]:
+		var leaf:=CylinderMesh.new()
+		leaf.height=.01
+		leaf.top_radius=.12
+		leaf.bottom_radius=.12
+		leaf.radial_segments=12
+		var pads:Array[Transform3D]=[]
+		for j in range(22):
+			var x:=rng.randf_range(-38.,38.)
+			if opening(x):continue
+			var z:=shore(x)-rng.randf_range(.45,4.6)
+			for i in range(22):
+				var scale_v:=rng.randf_range(.55,1.3)
+				var p:=Vector3(x+rng.randf_range(-1.6,1.6),.04+rng.randf()*.01,z+rng.randf_range(-.65,.65))
+				pads.append(Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled_local(Vector3(scale_v,1.,scale_v*.8)),p))
+				if i==0:
+					for k in range(6):
+						var a:=k*PI/3
+						var petal:=G.ball(self,Vector3(.048,.038,.085),p+Vector3(sin(a)*.026,.018,cos(a)*.026),G.mat(Color(.95,.90,.76)))
+						petal.rotation.y=a
+		G.batch(self,leaf,G.mat(Color(.22,.39,.15),.53),pads)
+	if id in [43,105,222]:
+		for j in range(3):
+			var boat:=Node3D.new()
+			add_child(boat)
+			boat.position=Vector3([-38.,14.,55.][j],.08,-float(location.bank)*(.55+.1*j))
+			var sail:=G.mat(Color(.93,.88,.74),.81)
+			G.ball(boat,Vector3(4.,.62,1.15),Vector3.ZERO,G.mat(Color(.25,.32,.37)),20)
+			G.tube(boat,Vector3.ZERO,Vector3.UP*5.,.04,sail)
+			var st:=SurfaceTool.new()
+			st.begin(Mesh.PRIMITIVE_TRIANGLES)
+			for p:Vector3 in [Vector3(.05,.5,0),Vector3(2,.5,.18),Vector3(.05,4.95,0),Vector3(-.06,.5,0),Vector3(-.06,4.1,0),Vector3(-1.4,.48,.12)]:st.add_vertex(p)
+			st.generate_normals()
+			sail.cull_mode=BaseMaterial3D.CULL_DISABLED
+			G.mesh(boat,st.commit(),sail)

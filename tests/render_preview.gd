@@ -20,56 +20,45 @@ func shot(name:String) -> void:
 		return
 	print("FRAME SAVED: "+name+" "+str(im.get_size()))
 	im.resize(768,432,Image.INTERPOLATE_LANCZOS)
-	im.save_jpg("/tmp/feeder-preview-"+name+".jpg",0.68)
+	im.save_jpg("/tmp/spin-preview-"+name+".jpg",0.68)
 func run() -> void:
 	var game:Node=load("res://main.tscn").instantiate()
+	game.sim.persistence=false
 	root.add_child(game)
 	await process_frame
-	game.set_quality(1)
 	await shot("01-menu")
+	game.ui.show_locations()
+	await shot("07-map")
+	game.ui.tab=1
+	game.ui.show_gear()
+	await shot("08-tackle")
 	game.start_session(0)
 	await process_frame
-	game.toggle_seat()
-	game.world.walk_to(Vector2(1.85,7.35))
-	game.look_yaw=.63
-	game.look_pitch=-.32
-	game.move_player(.6)
-	await shot("06-walk")
-	game.world.walk_to(Vector2(.9,5.4))
-	game.toggle_seat()
-	game.move_player(.6)
-	await shot("07-seat")
-	game.ui.selected_tab="Прикормка"
-	game.ui.show_gear()
-	await shot("08-bait")
-	game.ui.back()
-	game.cast_down()
-	game.sim.power=0.56
-	for i in range(10):game.update_visual(0.05)
+	var chosen:bool=game.pick(game.world.camera.unproject_position(Vector3(-3.2,.035,-12.)))
+	if not chosen:
+		printerr("PREVIEW ERROR: projection")
+		quit(1)
+		return
 	await shot("02-cast")
-	game.sim.state=game.sim.State.WAITING
-	game.sim.distance=23
-	game.sim.cast_distance=23
-	game.sim.depth=3.0
-	game.sim.underwater_position=Vector3(0,-3,-23)
-	game.retrieve()
-	for i in range(12):game.update_visual(0.05)
+	game.cast()
+	for i in range(130):game._physics_process(1./60.)
+	game.ui.sync()
+	for i in range(9):game.visual(.05)
+	game.sim.wind(PI*.48)
+	game.sim.trigger=99.
+	game.toast_until=0.
 	await shot("03-retrieve")
-	game.sim.state=game.sim.State.FIGHT
-	game.sim.fish_weight=0.69
-	game.sim.fish_id=1
-	game.sim.distance=2
-	game.sim.tension=0.4
-	game.land()
-	await shot("04-roach")
-	game.finish_catch()
-	game.sim.state=game.sim.State.FIGHT
-	game.sim.fish_weight=1.85
-	game.sim.fish_id=0
-	game.sim.distance=2
-	game.sim.tension=0.4
-	game.land()
-	await shot("05-bream")
+	for i in range(2):
+		game.sim.state=game.sim.State.LANDED
+		game.sim.fish_weight=[.49,1.56][i]
+		game.sim.fish_id=i
+		game.catch_fish()
+		await shot("04-perch" if i==0 else "05-pike")
+		game.release()
+	game.start_session(4,0)
+	game.yaw=-.48
+	game.toast_until=0.
+	await shot("06-river")
 	game.audio.toggle()
 	await create_timer(.15).timeout
 	game.queue_free()

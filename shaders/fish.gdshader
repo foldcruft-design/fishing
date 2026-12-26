@@ -4,6 +4,7 @@ uniform sampler2D skin_atlas : source_color, filter_linear_mipmap;
 uniform vec4 species_color : source_color=vec4(0.65,0.70,0.62,1.0);
 uniform float body_height=0.15;
 uniform float swim=0.0;
+uniform int species_id=0;
 uniform float phase=0.0;
 uniform float length=0.5;
 uniform float is_fin=0.0;
@@ -33,7 +34,17 @@ void fragment(){
 		vec3 col=flank*(0.31+scales*1.13);
 		col=mix(col,flank*vec3(0.95,0.96,0.89),face*0.84);
 		col*=1.0-0.18*(1.0-smoothstep(0.001,0.018,abs(local_p.y-max(body_height,0.01)*0.08)))*(1.0-face);
-		ALBEDO=col*0.76;
+		float bars=sin(43.*x+1.6*h+sin(25.*x)*.36);
+		if(species_id==0 || species_id==2){
+			col*=1.-smoothstep(.15,.83,bars)*smoothstep(.25,.75,h)*.70*(1.-face);
+			col=mix(col,vec3(.86,.76,.51),.21*(1.-h));
+		}
+		if(species_id==1){
+			vec2 cells=vec2(x*35.+h*1.4,h*8.);
+			cells.x+=mod(floor(cells.y),2.)*.5;
+			col=mix(col,vec3(.78,.76,.39),.52*(1.-smoothstep(.16,.29,distance(fract(cells),vec2(.5))))*(1.-face)*smoothstep(.08,.38,h));
+		}
+		ALBEDO=col*.79;
 		METALLIC=0.10;
 		ROUGHNESS=0.42;
 		SPECULAR=0.43;

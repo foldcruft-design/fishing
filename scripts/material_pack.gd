@@ -12,7 +12,7 @@ static func texture(key:String,limit:int) -> Texture2D:
 	return ImageTexture.create_from_image(im)
 
 static func terrain(mat:ShaderMaterial,seed_id:int,mode:int) -> void:
-	var pair: int=[43,105,83,222].find(seed_id)*2
+	var pair: int=[43,105,83,222,151,336].find(seed_id)*2
 	if not FileAccess.file_exists("res://assets/hd/0_Diffuse.bank"):return
 	for i in range(2):
 		for map in ["Diffuse","nor_gl","arm"]:

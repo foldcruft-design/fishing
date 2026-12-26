@@ -100,14 +100,14 @@ jobs:
           ! grep -E "SCRIPT ERROR|Parse Error|Shader compilation failed|SHADER ERROR|PREVIEW ERROR" /tmp/render.log
           grep -q "RENDER CHECK PASSED" /tmp/render.log
           test -s build/previews/02-cast.jpg
-          test -s build/previews/04-roach.jpg
+          test -s build/previews/04-perch.jpg
           # Include a small JPEG in job logs for reviewing the rendered scene.
-          for name in 01-menu 02-cast 03-retrieve 04-roach 05-bream 06-walk 07-seat 08-bait; do
-            echo "PREVIEW_${name}=$(base64 -w0 /tmp/feeder-preview-${name}.jpg)"
+          for name in 01-menu 02-cast 03-retrieve 04-perch 05-pike 06-river 07-map 08-tackle; do
+            echo "PREVIEW_${name}=$(base64 -w0 /tmp/spin-preview-${name}.jpg)"
           done
       - uses: actions/upload-artifact@v4
         with:
-          name: BelarusFeeder-Render-Previews
+          name: BelarusSpin-Render-Previews
           path: build/previews/*.jpg
           if-no-files-found: error
           retention-days: 30
@@ -116,18 +116,18 @@ jobs:
         run: |
           set -euxo pipefail
           mkdir -p build
-          godot --headless --path . --export-debug Android build/BelarusFeeder.apk
-          test -s build/BelarusFeeder.apk
-          echo "APK_BYTES=$(stat -c %s build/BelarusFeeder.apk)"
-          test "$(stat -c %s build/BelarusFeeder.apk)" -ge 150000000
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose build/BelarusFeeder.apk
-          unzip -l build/BelarusFeeder.apk | grep "lib/arm64-v8a/libgodot_android.so"
-          sha256sum build/BelarusFeeder.apk > build/BelarusFeeder.apk.sha256
+          godot --headless --path . --export-debug Android build/BelarusSpin.apk
+          test -s build/BelarusSpin.apk
+          echo "APK_BYTES=$(stat -c %s build/BelarusSpin.apk)"
+          test "$(stat -c %s build/BelarusSpin.apk)" -ge 272629760
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose build/BelarusSpin.apk
+          unzip -l build/BelarusSpin.apk | grep "lib/arm64-v8a/libgodot_android.so"
+          sha256sum build/BelarusSpin.apk > build/BelarusSpin.apk.sha256
       - uses: actions/upload-artifact@v4
         with:
-          name: BelarusFeeder-Android-arm64
+          name: BelarusSpin-Android-arm64
           path: |
-            build/BelarusFeeder.apk
-            build/BelarusFeeder.apk.sha256
+            build/BelarusSpin.apk
+            build/BelarusSpin.apk.sha256
           if-no-files-found: error
           retention-days: 30
