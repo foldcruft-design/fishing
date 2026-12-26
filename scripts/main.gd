@@ -21,6 +21,9 @@ var last_touch:=Vector2.ZERO
 var touch_id:=-1
 var time:=0.0
 var last_state:=-1
+var steps:=0.
+var walk_speed:=Vector2.ZERO
+var notice_time:=0.
 var quality:=1
 var weather_clock:=0.0
 var render_time:=0.0
@@ -45,6 +48,7 @@ func load_world(id:int) -> void:
 		world.queue_free()
 	world=World.new()
 	add_child(world)
+	world.quality=quality
 	world.setup(C.LOCATIONS[id])
 	world.update_weather(sim.weather)
 	world.set_quality(quality)
@@ -56,12 +60,27 @@ func load_world(id:int) -> void:
 	zoom=0
 
 func start_session(id:int) -> void:
+	var same:=sim.location==id and not in_session
+	var hour:float=world.clock
 	sim.select_location(id)
-	load_world(id)
+	if not same:load_world(id)
+	world.update_time(hour)
+	world.walking=false
+	world.foot=Vector2(0,5.1)
+	world.eye_height=1.19
+	world.bob=0.
+	look_yaw=0.
+	look_pitch=-.055
+	zoom=0.
+	world.move_camera(look_yaw,look_pitch,zoom)
+	gear.hide_fish()
+	ui.stick.clear()
+	last_state=-1
 	in_session=true
 	ui.clear_modal()
 	ui.hud.visible=true
-	on_notice("Выбери направление. Зажми «Заброс», отпусти для броска.")
+	ui.update_hud()
+	on_notice("Зажми «Закорм» и отпусти. Первый бросок зафиксирует дистанцию.")
 
 func end_session() -> void:
 	in_session=false
@@ -70,7 +89,10 @@ func end_session() -> void:
 	ui.show_home()
 
 func on_notice(message:String) -> void:
-	if is_instance_valid(ui): ui.message.text=message
+	notice_time=4.5
+	if is_instance_valid(ui):
+		ui.message.text=message
+		ui.toast.visible=true
 func on_splash(p:Vector3) -> void:
 	world.ripple(p)
 	audio.play_fx("splash")
@@ -93,7 +115,12 @@ func finish_catch() -> void:
 	ui.hud.visible=true
 
 func cast_down() -> void:
-	if in_session and ui.current_modal=="" and sim.start_cast(): audio.play_fx("cast")
+	if not in_session or world.walking or ui.current_modal!="":return
+	if absf(look_yaw)>.91:
+		on_notice("Развернись к воде для заброса.")
+		return
+	sim.pitch_deg=clampf(36.+look_pitch*22.,20.,49.)
+	if sim.start_cast():audio.play_fx("cast")
 func cast_up() -> void:
 	if sim.state==sim.State.CHARGING and ui.current_modal=="":
 		sim.release_cast(look_yaw,gear.tip)
@@ -112,9 +139,12 @@ func toggle_zoom() -> void:
 func toggle_clip() -> void:
 	if sim.clip_distance>0:
 		sim.clip_distance=0
+		sim.mark=Vector3.ZERO
 		on_notice("Клипса снята.")
 	elif sim.cast_distance>0:
 		sim.clip_distance=sim.cast_distance
+		sim.mark=sim.target
+		sim.mark_yaw=sim.aim
 		on_notice("Дистанция заклипсована: %.1f м." % sim.clip_distance)
 	else:
 		on_notice("Сначала сделай заброс для фиксации дистанции.")
@@ -146,6 +176,9 @@ func _physics_process(dt:float) -> void:
 	if not is_instance_valid(ui):return
 	if in_session and ui.current_modal=="":
 		sim.tick(dt)
+		move_player(dt)
+		notice_time-=dt
+		ui.toast.visible=notice_time>0.
 
 func _process(dt:float) -> void:
 	time+=dt
@@ -177,7 +210,7 @@ func update_visual(dt:float) -> void:
 	var visible_feeder:=false
 	var hold:=0.0
 	var reel_speed:=0.0
-	var yaw:=lerpf(-0.07,look_yaw,0.52)
+	var yaw:=.095 if world.walking else look_yaw
 	match sim.state:
 		sim.State.CHARGING:
 			hold=1.0
@@ -260,6 +293,10 @@ func _unhandled_input(event:InputEvent) -> void:
 			elif in_session:ui.show_pause()
 		if in_session and ui.current_modal=="":
 			match event.keycode:
+				KEY_Q:
+					if event.pressed:toggle_seat()
+				KEY_G:
+					if event.pressed and not world.walking:sim.switch_mode()
 				KEY_SPACE:
 					if event.pressed:cast_down()
 					else:cast_up()
@@ -271,6 +308,7 @@ func _unhandled_input(event:InputEvent) -> void:
 				KEY_C:
 					if event.pressed:toggle_clip()
 	if not in_session or ui.current_modal!="":return
+	if event.device==InputEvent.DEVICE_ID_EMULATION:return
 	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
 		dragging=event.pressed
 	if event is InputEventMouseMotion and dragging:
@@ -282,11 +320,61 @@ func _unhandled_input(event:InputEvent) -> void:
 		look(event.relative)
 
 func look(relative:Vector2) -> void:
-	look_yaw=clampf(look_yaw-relative.x*0.003,-0.87,0.87)
-	look_pitch=clampf(look_pitch-relative.y*0.0025,-0.44,0.28)
+	look_yaw-=relative.x*.003
+	look_yaw=wrapf(look_yaw,-PI,PI) if world.walking else clampf(look_yaw,-1.47,1.47)
+	look_pitch=clampf(look_pitch-relative.y*0.0025,-1.25,1.06)
 	world.move_camera(look_yaw,look_pitch,zoom)
 
 func _notification(what:int) -> void:
 	if what==NOTIFICATION_APPLICATION_PAUSED or what==NOTIFICATION_WM_CLOSE_REQUEST:
 		sim.save()
 		if is_instance_valid(audio):reel_on(false)
+
+func toggle_seat() -> void:
+	if sim.state!=sim.State.READY:
+		on_notice("Сначала вымотай оснастку.")
+		return
+	ui.stick.clear()
+	walk_speed=Vector2.ZERO
+	zoom=0.
+	if world.walking:
+		if world.foot.distance_to(Vector2(0,5.1))>2.25:
+			var dir:=Vector2(0,5.1)-Vector2(world.foot)
+			look_yaw=atan2(-dir.x,-dir.y)
+			look_pitch=-.18
+			on_notice("Иди прямо к креслу. Рядом появится кнопка «Сесть».")
+		else:
+			world.walking=false
+			world.foot=Vector2(0,5.1)
+			look_yaw=sim.mark_yaw if sim.clip_distance>0 else 0.
+			look_pitch=-.055
+			on_notice("Ты в кресле. Столик слева, фидер справа.")
+	else:
+		world.walking=true
+		world.foot=Vector2(.86,5.48)
+		look_yaw=.69
+		look_pitch=-.48
+		on_notice("Джойстик слева. Для обзора проведи по экрану.")
+	world.move_camera(look_yaw,look_pitch,0.)
+	ui.update_hud()
+
+func move_player(dt:float) -> void:
+	var height:float=1.68 if world.walking else 1.19
+	if not world.walking and absf(world.eye_height-height)<.001 and absf(world.bob)<.001:return
+	world.eye_height=lerpf(world.eye_height,height,1.-exp(-dt*8.))
+	if world.walking:
+		var key:=Vector2(float(Input.is_key_pressed(KEY_D))-float(Input.is_key_pressed(KEY_A)),float(Input.is_key_pressed(KEY_S))-float(Input.is_key_pressed(KEY_W)))
+		var direction:Vector2=(key+ui.stick.axis).limit_length().rotated(-look_yaw)
+		walk_speed=walk_speed.lerp(direction*2.7,1.-exp(-dt*11.))
+		world.walk_to(world.foot+walk_speed*dt)
+		steps+=dt*walk_speed.length()*4.6
+		world.bob=sin(steps)*.011*walk_speed.length()
+	else:world.bob=0.
+	world.move_camera(look_yaw,look_pitch,zoom)
+
+func align_mark() -> void:
+	if sim.mark==Vector3.ZERO:return
+	look_yaw=sim.mark_yaw
+	look_pitch=-.055
+	world.move_camera(look_yaw,look_pitch,zoom)
+	on_notice("Направление восстановлено. Забрось с запасом до клипсы.")

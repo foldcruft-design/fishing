@@ -21,6 +21,14 @@ jobs:
       GODOT_CHANNEL: stable
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Bake hand meshes and download verified CC0 offline materials
+        run: |
+          python -m pip install Pillow numpy scipy scikit-image
+          python tools/gloves.py
+          python tools/materials.py
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -88,13 +96,13 @@ jobs:
           if ! command -v xvfb-run >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y xvfb xauth; fi
           mkdir -p build/previews
           touch build/.gdignore
-          LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --rendering-method gl_compatibility --resolution 1152x648 --script res://tests/render_preview.gd 2>&1 | tee /tmp/render.log
+          LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --audio-driver Dummy --rendering-method gl_compatibility --resolution 1152x648 --script res://tests/render_preview.gd 2>&1 | tee /tmp/render.log
           ! grep -E "SCRIPT ERROR|Parse Error|Shader compilation failed|SHADER ERROR|PREVIEW ERROR" /tmp/render.log
           grep -q "RENDER CHECK PASSED" /tmp/render.log
           test -s build/previews/02-cast.jpg
           test -s build/previews/04-roach.jpg
           # Include a small JPEG in job logs for reviewing the rendered scene.
-          for name in 01-menu 02-cast 03-retrieve 04-roach 05-bream; do
+          for name in 01-menu 02-cast 03-retrieve 04-roach 05-bream 06-walk 07-seat 08-bait; do
             echo "PREVIEW_${name}=$(base64 -w0 /tmp/feeder-preview-${name}.jpg)"
           done
       - uses: actions/upload-artifact@v4
@@ -110,6 +118,8 @@ jobs:
           mkdir -p build
           godot --headless --path . --export-debug Android build/BelarusFeeder.apk
           test -s build/BelarusFeeder.apk
+          echo "APK_BYTES=$(stat -c %s build/BelarusFeeder.apk)"
+          test "$(stat -c %s build/BelarusFeeder.apk)" -ge 150000000
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose build/BelarusFeeder.apk
           unzip -l build/BelarusFeeder.apk | grep "lib/arm64-v8a/libgodot_android.so"
           sha256sum build/BelarusFeeder.apk > build/BelarusFeeder.apk.sha256

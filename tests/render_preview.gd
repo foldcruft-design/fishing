@@ -29,6 +29,20 @@ func run() -> void:
 	await shot("01-menu")
 	game.start_session(0)
 	await process_frame
+	game.toggle_seat()
+	game.world.walk_to(Vector2(1.85,7.35))
+	game.look_yaw=.63
+	game.look_pitch=-.32
+	game.move_player(.6)
+	await shot("06-walk")
+	game.world.walk_to(Vector2(.9,5.4))
+	game.toggle_seat()
+	game.move_player(.6)
+	await shot("07-seat")
+	game.ui.selected_tab="Прикормка"
+	game.ui.show_gear()
+	await shot("08-bait")
+	game.ui.back()
 	game.cast_down()
 	game.sim.power=0.56
 	for i in range(10):game.update_visual(0.05)

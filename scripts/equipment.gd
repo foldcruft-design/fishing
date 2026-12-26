@@ -21,7 +21,7 @@ var fish:Node3D
 var hands:Node3D
 var rod_len:=3.66
 var origin:=Vector3(0.75,1.22,4.35)
-var rest_origin:=Vector3(0.75,1.22,4.73)
+var rest_origin:=Vector3(.44,1.32,4.78)
 var tip:=Vector3.ZERO
 var angle:=0.39
 var rod_yaw:=-0.07
@@ -188,8 +188,7 @@ func build_reel(index:int,rod_index:int,silver:Material) -> void:
 func build_chair(index:int) -> void:
 	chair_root=Node3D.new()
 	add_child(chair_root)
-	chair_root.position=Vector3(-1.32,0.70,4.60)
-	chair_root.rotation.y=-0.18
+	chair_root.position=Vector3(0,get_parent().height_at(0,5.1),5.10)
 	var w:=0.54+index*0.075
 	var depth:=0.54
 	var h:=0.46
@@ -205,7 +204,21 @@ func build_chair(index:int) -> void:
 	for z in [-1,1]:
 		G.tube(chair_root,Vector3(-w/2,h,z*depth/2),Vector3(w/2,h,z*depth/2),leg_r,metal)
 	G.box(chair_root,Vector3(w,0.075,depth),Vector3(0,h,0),cloth)
-	G.box(chair_root,Vector3(w*0.83,0.035,depth*0.82),Vector3(0,h+0.048,0),G.gear_mat(4,Color(0.28,0.31,0.23),0.9))
+	var pad:=G.gear_mat(4,Color(.27,.32,.24),.94)
+	for j in range(6):
+		var z:float=-.21+j*.083
+		G.path(chair_root,[Vector3(-w*.5,h+.044,z),Vector3(-w*.43,h+.049,z),Vector3(0,h+.039,z),Vector3(w*.43,h+.049,z),Vector3(w*.5,h+.044,z)],[.017,.044,.043,.044,.017],pad,20)
+		if index<2:
+			var y:float=h+.085+j*.087
+			var dz:float=.227+j*.015
+			G.path(chair_root,[Vector3(-w*.49,y,dz),Vector3(-w*.40,y,dz),Vector3(0,y,dz+.015),Vector3(w*.4,y,dz),Vector3(w*.49,y,dz)],[.026,.05,.05,.05,.026],pad,20)
+	for side in [-1,1]:
+		var anchor:=Vector3(side*w*.46,h-.058,-.24)
+		G.tube(chair_root,anchor,anchor+Vector3(side*.15,.15,-.27),.019,black)
+		G.tube(chair_root,anchor-Vector3.UP*.04,anchor+Vector3.UP*.04,.036,black)
+		G.tube(chair_root,anchor,anchor+Vector3(side*.071,0,0),.012,chrome)
+		G.tube(chair_root,anchor+Vector3(side*.069,0,0),anchor+Vector3(side*.092,0,0),.027,black)
+	G.tube(chair_root,Vector3(-w*.46,h,-.24),Vector3(-.91,.64,-.75),.017,metal)
 	for x in [-1,1]:
 		G.tube(chair_root,Vector3(x*w/2,h+0.04,-depth*0.46),Vector3(x*w/2,h+0.04,depth*0.46),0.012,black)
 	if index<2:
@@ -222,9 +235,21 @@ func build_chair(index:int) -> void:
 func build_feeder(index:int) -> void:
 	feeder=Node3D.new()
 	add_child(feeder)
-	var r:=0.026+index*0.004
-	var h:=0.055+index*0.008
+	var r:=.026+mini(index,5)*.003
+	var h:=.055+mini(index,5)*.007
 	var coat:=G.mat(Color(0.20,0.23,0.18),0.67,0.27)
+	if index==6:
+		G.ball(feeder,Vector3(.069,.018,.105),Vector3.ZERO,coat,24)
+		G.ball(feeder,Vector3(.061,.034,.093),Vector3.UP*.014,cork,24)
+		for i in range(3):
+			var arch:=G.ring(feeder,Vector3(0,.006,(i-1)*.025),.029,.002,black)
+			arch.rotation.x=PI/2
+			arch.scale.z=.82
+		G.tube(feeder,Vector3(0,0,-.077),Vector3(0,0,.062),.004,black)
+		feeder.visible=false
+		return
+	if index==7:
+		for side in [-1,1]:G.tube(feeder,Vector3(0,side*h*.46,0),Vector3(0,side*h*.55,0),r,coat,r,24)
 	for i in range(7):
 		G.ring(feeder,Vector3(0,-h/2+i*h/6,0),r,0.0018,coat)
 	for i in range(14):
@@ -233,7 +258,7 @@ func build_feeder(index:int) -> void:
 		G.tube(feeder,p,p+Vector3(0,h,0),0.0017,coat,0.0017,8)
 	G.box(feeder,Vector3(r*1.35,0.012,h),Vector3(0,0,r*0.75),black)
 	if index==2:G.tube(feeder,Vector3(0,-h/2-0.026,0),Vector3(0,-h/2,0),0.010,metal,r,18)
-	if index>=3:
+	if index in [3,4]:
 		for i in range(4):G.tube(feeder,Vector3(-r,-h/2+i*h/3,r*0.75),Vector3(-r-0.015,-h/2+i*h/3,r*0.84),0.002,metal)
 	G.ball(feeder,Vector3(r*1.72,h*0.92,r*1.72),Vector3.ZERO,G.gear_mat(1,Color(0.34,0.25,0.13),0.97),24)
 	var swivel:=G.ring(feeder,Vector3(0,h/2+0.025,0),0.008,0.0015,chrome)
@@ -242,17 +267,17 @@ func build_feeder(index:int) -> void:
 	feeder.visible=false
 
 func build_accessories() -> void:
-	# Adjustable arm, rest and pad with realistic rubber ribs.
-	G.tube(self,Vector3(0.63,0.72,3.8),Vector3(0.63,1.17,3.8),0.020,metal)
-	G.tube(self,Vector3(0.63,1.10,3.8),Vector3(0.80,1.23,3.2),0.019,metal)
-	G.tube(self,Vector3(0.63,1.10,3.8),Vector3(0.70,1.14,3.53),0.027,black)
-	G.tube(self,Vector3(0.62,1.24,3.18),Vector3(0.96,1.24,3.18),0.027,black)
-	for i in range(10):
-		var b:=G.ring(self,Vector3(0.63+i*0.035,1.24,3.18),0.028,0.003,metal)
+	# Cantilever fixed to the front right leg. The fork follows the supported blank.
+	G.tube(self,Vector3(.25,1.10,4.86),Vector3(.44,1.24,4.43),.023,metal)
+	G.tube(self,Vector3(.44,1.24,4.43),Vector3(.35,1.48,3.55),.018,black)
+	G.tube(self,Vector3(.35,1.48,3.55),Vector3(.35,1.55,3.55),.015,chrome)
+	G.tube(self,Vector3(.10,1.55,3.55),Vector3(.60,1.55,3.55),.026,black)
+	for i in range(16):
+		var b:=G.ring(self,Vector3(.11+i*.032,1.55,3.55),.027,.0026,metal)
 		b.rotation.z=PI/2
 	var tray:=Node3D.new()
 	add_child(tray)
-	tray.position=Vector3(-1.78,0.73,3.15)
+	tray.position=Vector3(-.92,.70,4.35)
 	for x in [-0.29,0.29]:
 		G.tube(tray,Vector3(x,0,0),Vector3(x,0.66,0),0.019,metal)
 		G.tube(tray,Vector3(x,0,0),Vector3(x,0.04,0),0.050,black)
@@ -353,8 +378,10 @@ func rod_pose(bend:float,new_angle:float,new_yaw:float) -> void:
 func animate(cam:Camera3D,dt:float,bend:float,new_angle:float,new_yaw:float,hold:float,reel_speed:float,cast_phase:float) -> void:
 	grip_state=lerpf(grip_state,hold,1.0-exp(-dt*9.0))
 	var ct:=cam.global_transform
-	var desired:=ct*Vector3(0.29,-0.36,-0.54)
+	var desired:=ct*Vector3(0.235,-0.37,-0.49)
 	origin=rest_origin.lerp(desired,grip_state)
+	new_yaw=lerpf(.095,new_yaw,grip_state)
+	new_angle=lerpf(.225,new_angle,grip_state)
 	var stiffness:=58.0
 	bend_speed+=(bend-bend_state)*stiffness*dt
 	bend_speed*=exp(-dt*9.5)

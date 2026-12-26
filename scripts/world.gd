@@ -1,6 +1,15 @@
 extends Node3D
 const G = preload("res://scripts/geom.gd")
 const ATLAS = preload("res://assets/materials/shore_atlas.jpg")
+const Pack=preload("res://scripts/material_pack.gd")
+var ground:ShaderMaterial
+var loaded_quality:=-1
+var sky_id:=-1
+var walking:=false
+var foot:=Vector2(0,5.1)
+var bob:=0.0
+var eye_height:=1.19
+var trunks:Array[Vector2]=[]
 var location: Dictionary
 var water_mat: ShaderMaterial
 var sky_mat: ShaderMaterial
@@ -11,7 +20,7 @@ var reflect_view: SubViewport
 var reflect_camera: Camera3D
 var reflect_clock := 0.0
 var rng := RandomNumberGenerator.new()
-var clock := 10.1
+var clock := 7.25
 var wind := 0.45
 var weather := 0
 var yaw := 0.0
@@ -97,6 +106,7 @@ func environment() -> void:
 
 func terrain() -> void:
 	var mat:=ShaderMaterial.new()
+	ground=mat
 	mat.shader=preload("res://shaders/ground.gdshader")
 	mat.set_shader_parameter("atlas",ATLAS)
 	mat.set_shader_parameter("sand",location.sand)
@@ -107,7 +117,7 @@ func terrain() -> void:
 	terrain_patch(40,210,-10,50,2.0,mat)
 	terrain_patch(-40,40,25,50,2.0,mat)
 	var bank:float=location.bank
-	terrain_patch(-210,210,-bank-52,-bank+15,2.0,mat)
+	terrain_patch(-330,330,-bank-68,-bank+25,2.0,mat)
 func terrain_patch(x0:float,x1:float,z0:float,z1:float,step:float,mat:Material) -> void:
 	var st:=SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -127,7 +137,7 @@ func terrain_patch(x0:float,x1:float,z0:float,z1:float,step:float,mat:Material) 
 
 func water() -> void:
 	var p:=PlaneMesh.new()
-	p.size=Vector2(420,360)
+	p.size=Vector2(900,480)
 	water_mat=ShaderMaterial.new()
 	water_mat.shader=preload("res://shaders/water.gdshader")
 	water_mat.set_shader_parameter("water_color",location.water)
@@ -151,11 +161,14 @@ func setup_reflection() -> void:
 	reflect_camera.near=0.04
 	reflect_camera.far=460.0
 	water_mat.set_shader_parameter("reflection_map",reflect_view.get_texture())
-	set_quality(1)
+	set_quality(quality)
 	update_reflection()
 
 func set_quality(mode:int) -> void:
 	quality=clampi(mode,0,2)
+	if loaded_quality!=quality and ground:
+		Pack.terrain(ground,int(location.seed),quality)
+		loaded_quality=quality
 	if is_instance_valid(grass_batch):
 		grass_batch.multimesh.visible_instance_count=int(grass_batch.multimesh.instance_count*[0.43,0.78,1.0][quality])
 	if is_instance_valid(reeds_batch):
@@ -187,12 +200,12 @@ func vegetation() -> void:
 	var types: Array[Array] = [[],[],[],[]]
 	var colors: Array[Array] = [[],[],[],[]]
 	for i in range(int(location.trees)*3):
-		var far := i < int(location.trees)*2.6
-		var x := rng.randf_range(-205,205)
+		var far := i < int(location.trees)*2.35
+		var x := rng.randf_range(-320,320) if far else rng.randf_range(-65,65)
 		var z := far_shore(x)-rng.randf_range(1.3,36.0) if far else rng.randf_range(10,46)
-		if not far and absf(x)<7.0: continue
+		if not far and z<17.0:continue
 		var y:=height_at(x,z)
-		var size:=rng.randf_range(5.1,13.8)
+		var size:=rng.randf_range(5.1,14.8)*(1.03+0.29*sin(x*.053+location.seed))
 		var r:=rng.randf()
 		var tree_type:=0
 		if int(location.seed)==222:tree_type=1 if r<0.76 else 0
@@ -200,7 +213,7 @@ func vegetation() -> void:
 		else:tree_type=1 if r<0.34 else (2 if r>0.84 else 0)
 		var w:float=size*([0.71,0.60,1.05][tree_type])
 		var pos:=Vector3(x,y+size*0.5-0.18,z)
-		var b:=Basis(Vector3.UP,rng.randf_range(-0.25,0.25)).scaled(Vector3(w,size,1))
+		var b:=Basis(Vector3.UP,rng.randf_range(-0.25,0.25)).scaled_local(Vector3(w,size,1))
 		types[tree_type].append(Transform3D(b,pos))
 		colors[tree_type].append(Color.WHITE.darkened(rng.randf_range(0.0,0.24)))
 		if not far:
@@ -245,6 +258,7 @@ func vegetation() -> void:
 		var mat:=G.mat(Color.WHITE)
 		mat.vertex_color_use_as_albedo=true
 		G.batch(self,leaf,mat,tr,cc)
+	near_grove()
 	grass_and_stones()
 
 func blade_mesh(reed:bool) -> ArrayMesh:
@@ -321,16 +335,24 @@ func update_weather(mode:int) -> void:
 	wind=[0.35,0.76,1.05][mode]
 	water_mat.set_shader_parameter("wind",wind)
 	for m in plant_mats:m.set_shader_parameter("wind",wind)
-	env.fog_density=[0.0012,0.0030,0.007][mode]
+	env.fog_density=[0.00068,0.002,0.007][mode]
 	sky_mat.set_shader_parameter("overcast",[0.04,0.60,0.85][mode])
 	update_time(clock)
 func update_time(hour:float) -> void:
 	clock=hour
+	var key:=2 if weather>0 else (0 if hour<8.5 else (3 if hour>17.5 else 1))
+	if key!=sky_id:
+		sky_id=key
+		var sky_tex:=Pack.texture("sky"+str(key),4096)
+		if sky_tex:
+			sky_mat.set_shader_parameter("sky_photo",sky_tex)
+			sky_mat.set_shader_parameter("panorama",true)
+			sky_mat.set_shader_parameter("photo_strength",0.97)
 	var day:=clampf(sin((clock-5.0)/15.0*PI),0.10,1.0)
 	sun.light_color=Color(1.0,0.72,0.48).lerp(Color(1.0,0.96,0.90),day)
 	sun.light_energy=(0.50+day*0.66)*(1.0-0.30*weather)
-	sun.rotation_degrees=Vector3(-13-day*53,-78+(clock-6)*11,0)
-	env.ambient_light_energy=(0.37+day*0.25)*(1.0-0.13*weather)
+	sun.rotation_degrees=Vector3(-8-day*47,152+(clock-6)*11,0)
+	env.ambient_light_energy=(0.46+day*0.19)*(1.0-0.13*weather)
 	sky_mat.set_shader_parameter("daylight",day)
 	var direction:=sun.global_transform.basis.z.normalized()
 	sky_mat.set_shader_parameter("sun_direction",direction)
@@ -338,13 +360,12 @@ func update_time(hour:float) -> void:
 	water_mat.set_shader_parameter("horizon_color",Vector3(0.66,0.76,0.80).lerp(Vector3(0.55,0.58,0.60),weather*0.22))
 
 func move_camera(new_yaw:float,new_pitch:float,new_zoom:float) -> void:
-	yaw=clampf(new_yaw,-0.87,0.87)
-	pitch=clampf(new_pitch,-0.48,0.28)
+	yaw=new_yaw
+	pitch=clampf(new_pitch,-1.30,1.15)
 	zoom=clampf(new_zoom,0,1)
-	camera.position=Vector3(-0.35,height_at(-0.35,5.1)+1.27,5.1)
+	camera.position=Vector3(foot.x,height_at(foot.x,foot.y)+eye_height+bob,foot.y)
 	camera.rotation=Vector3(pitch-0.09,yaw,0)
-	camera.fov=lerpf(65.0,44.0,zoom)
-	update_reflection()
+	camera.fov=lerpf(64.0,40.0,zoom)
 
 func ripple(p:Vector3) -> void:
 	ripple_time=0
@@ -379,3 +400,49 @@ func tick(delta:float) -> void:
 		if t>0.65:
 			s.node.queue_free()
 			splashes.remove_at(i)
+
+
+# A continuous walking strip follows the same heightfield that draws the visible bank.
+func walk_to(p:Vector2) -> void:
+	p.x=clampf(p.x,-27.,27.)
+	p.y=clampf(p.y,shore(p.x)+.28,15.8)
+	for obstacle:Vector2 in [Vector2(0,5.1),Vector2(-.92,4.35),Vector2(-1.12,2.95),Vector2(.44,3.54)]:
+		var delta:=p-obstacle
+		var r:=.57 if obstacle.y>4.0 else .34
+		if delta.length()<r:p=obstacle+(delta.normalized() if delta.length()>.001 else Vector2.RIGHT)*r
+	for obstacle in trunks:
+		var delta:=p-obstacle
+		if delta.length()<.48:p=obstacle+delta.normalized()*.48
+	foot=p
+
+func near_grove() -> void:
+	var bark:=G.gear_mat(2,Color(.25,.21,.16),.95)
+	var white:=G.gear_mat(2,Color(.66,.65,.56),.93)
+	var foliage:=ShaderMaterial.new()
+	foliage.shader=preload("res://shaders/tree.gdshader")
+	foliage.set_shader_parameter("foliage",texture_tree)
+	foliage.set_shader_parameter("tile",Vector2.ZERO)
+	foliage.set_shader_parameter("brightness",.67)
+	var cards:Array[Transform3D]=[]
+	for i in range(45):
+		var x:=rng.randf_range(-35,35)
+		var z:=rng.randf_range(6.,17.) if absf(x)>5 else rng.randf_range(11.,18.)
+		if i<4:
+			x=[-4.1,5.4,-7.2,9.3][i]
+			z=shore(x)+[3.8,4.2,2.2,3.7][i]
+		var base:=Vector3(x,height_at(x,z)-.1,z)
+		trunks.append(Vector2(x,z))
+		var h:=rng.randf_range(6.,11.)
+		var lean:=Vector3(rng.randf_range(-.7,.7),h,rng.randf_range(-.6,.6))
+		var mat:=white if i%3==0 else bark
+		G.tube(self,base,base+lean*.76,.14,mat,.05,12)
+		for j in range(4):
+			var a:=j*2.39+i
+			var dir:=Vector3(cos(a),0,sin(a))
+			var fork:=base+lean*(.26+j*.088)
+			G.tube(self,fork,fork+dir*1.25+Vector3.UP*1.4,.056,bark,.016,8)
+			var pos:=base+lean*(.61+j*.05)+dir*.86
+			cards.append(Transform3D(Basis(Vector3.UP,a+1.4).scaled_local(Vector3(.61*h,h*.83,1)),pos))
+	var quad:=QuadMesh.new()
+	quad.size=Vector2.ONE
+	G.batch(self,quad,foliage,cards)

@@ -3,7 +3,16 @@ const C = preload("res://scripts/catalog.gd")
 const LIGHT := Color(0.94,0.96,0.91)
 const MUTED := Color(0.67,0.77,0.72)
 const GOLD := Color(0.92,0.76,0.44)
-const GREEN := Color(0.27,0.51,0.38)
+const GREEN := Color(.16,.51,.50)
+var stick:Control
+var toast:Control
+var meters:Control
+var mode:Button
+var seat:Button
+var align_button:Button
+var details:Control
+var aimwrap:Control
+var actions:Control
 var game: Node
 var theme_ui: Theme
 var root: Control
@@ -35,7 +44,7 @@ var selected_tab := "Удилища"
 var shop_status := ""
 var gear_box: VBoxContainer
 
-func style(bg: Color,border := Color(0.48,0.61,0.53,0.30),radius := 12) -> StyleBoxFlat:
+func style(bg: Color,border := Color(0.48,0.61,0.53,0.30),radius := 8) -> StyleBoxFlat:
 	var s:=StyleBoxFlat.new()
 	s.bg_color=bg
 	s.border_color=border
@@ -56,12 +65,12 @@ func setup(parent_game:Node) -> void:
 	theme_ui.set_color("font_hover_color","Button",Color.WHITE)
 	theme_ui.set_color("font_pressed_color","Button",Color.WHITE)
 	theme_ui.set_color("font_disabled_color","Button",Color(0.53,0.59,0.55))
-	theme_ui.set_stylebox("normal","Button",style(Color(0.10,0.18,0.16,0.92)))
+	theme_ui.set_stylebox("normal","Button",style(Color(0.048,0.096,0.112,0.92)))
 	theme_ui.set_stylebox("hover","Button",style(Color(0.18,0.29,0.24,0.97),Color(0.60,0.77,0.65,0.65)))
 	theme_ui.set_stylebox("pressed","Button",style(Color(0.25,0.40,0.30,1),Color(0.80,0.86,0.65)))
 	theme_ui.set_stylebox("disabled","Button",style(Color(0.10,0.15,0.14,0.43),Color(0.30,0.38,0.33,0.25)))
 	theme_ui.set_stylebox("focus","Button",style(Color(0,0,0,0),GOLD))
-	theme_ui.set_stylebox("panel","PanelContainer",style(Color(0.038,0.062,0.058,0.84)))
+	theme_ui.set_stylebox("panel","PanelContainer",style(Color(0.019,0.052,0.069,0.84)))
 	theme_ui.set_stylebox("background","ProgressBar",style(Color(0.11,0.17,0.15),Color(0.31,0.43,0.35),5))
 	theme_ui.set_stylebox("fill","ProgressBar",style(GREEN,Color(0,0,0,0),5))
 	root=Control.new()
@@ -85,8 +94,8 @@ func button(value:String,cb:Callable,wide:=0.0,high:=48.0,primary:=false) -> But
 	n.custom_minimum_size=Vector2(wide,high)
 	n.focus_mode=Control.FOCUS_NONE
 	if primary:
-		n.add_theme_stylebox_override("normal",style(Color(0.23,0.44,0.32),Color(0.53,0.72,0.51,0.75)))
-		n.add_theme_stylebox_override("hover",style(Color(0.29,0.52,0.38),GOLD))
+		n.add_theme_stylebox_override("normal",style(Color(0.072,0.392,0.392),Color(0.53,0.72,0.51,0.75)))
+		n.add_theme_stylebox_override("hover",style(Color(0.108,0.48,0.464),GOLD))
 	if cb.is_valid(): n.pressed.connect(cb)
 	return n
 func vbox(parent:Node,gap:=8) -> VBoxContainer:
@@ -147,7 +156,8 @@ func build_hud() -> void:
 	credit_panel.add_child(credit_label)
 	top.add_child(button("Снасти",func(): show_gear(),108))
 	top.add_child(button("Меню",func(): show_pause(),100))
-	var statwrap:=rect(hud,Vector4(0,0,0,0),Vector4(20,104,300,270))
+	var statwrap:=rect(hud,Vector4(0,0,0,0),Vector4(20,102,355,238))
+	details=statwrap
 	var st:=panel(statwrap)
 	fill(st)
 	var sv:=vbox(st,6)
@@ -158,19 +168,21 @@ func build_hud() -> void:
 	equipment_label=label("",15,MUTED)
 	equipment_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	sv.add_child(equipment_label)
-	var msgwrap:=rect(hud,Vector4(0.5,0,0.5,0),Vector4(-278,105,278,171))
+	var msgwrap:=rect(hud,Vector4(0.5,0,0.5,0),Vector4(-258,99,258,160))
+	toast=msgwrap
 	var mp:=panel(msgwrap)
 	fill(mp)
 	message=label("Зажми «Заброс» и отпусти.",20,LIGHT)
 	message.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	message.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	mp.add_child(message)
-	var aimwrap:=rect(hud,Vector4(0.5,0.5,0.5,0.5),Vector4(-12,-12,12,12))
+	aimwrap=rect(hud,Vector4(0.5,0.5,0.5,0.5),Vector4(-12,-12,12,12))
 	var cross:=label("+",25,Color(1,1,1,0.55))
 	cross.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	aimwrap.add_child(cross)
 	fill(cross)
 	var bottom_left:=rect(hud,Vector4(0,1,0,1),Vector4(20,-216,315,-25))
+	meters=bottom_left
 	var bp:=panel(bottom_left)
 	fill(bp)
 	var bv:=vbox(bp,7)
@@ -194,22 +206,43 @@ func build_hud() -> void:
 	pair.add_child(clip_button)
 	zoom_button=button("Оптика",func():game.toggle_zoom(),100,43)
 	pair.add_child(zoom_button)
-	var actions:=rect(hud,Vector4(1,1,1,1),Vector4(-560,-172,-20,-24))
+	stick=preload("res://scripts/stick.gd").new()
+	hud.add_child(stick)
+	stick.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	stick.position=Vector2(34,-217)
+	stick.offset_top=-215
+	stick.offset_bottom=-35
+	stick.offset_left=34
+	stick.offset_right=214
+	var holder:=rect(hud,Vector4(1,0,1,0),Vector4(-208,106,-20,163))
+	seat=button("Встать",func():game.toggle_seat(),155,54)
+	holder.add_child(seat)
+	fill(seat)
+	actions=rect(hud,Vector4(1,1,1,1),Vector4(-359,-183,-22,-25))
 	var av:=vbox(actions,9)
 	fill(av)
+	av.alignment=BoxContainer.ALIGNMENT_END
+	var opts:=hbox(av)
+	opts.alignment=BoxContainer.ALIGNMENT_END
+	align_button=button("На точку",func():game.align_mark(),125,49)
+	opts.add_child(align_button)
+	mode=button("Ловля",func():game.sim.switch_mode();update_hud(),163,49)
+	opts.add_child(mode)
 	var a1:=hbox(av,8)
-	cast_button=button("ЗАБРОС",Callable(),176,62,true)
+	a1.alignment=BoxContainer.ALIGNMENT_END
+	cast_button=button("ЗАБРОС",Callable(),326,70,true)
 	cast_button.button_down.connect(func(): game.cast_down())
 	cast_button.button_up.connect(func(): game.cast_up())
 	a1.add_child(cast_button)
-	hook_button=button("ПОДСЕЧКА",func(): game.strike(),170,62,true)
+	hook_button=button("ПОДСЕЧКА",func(): game.strike(),326,70,true)
 	a1.add_child(hook_button)
-	net_button=button("ПОДСАК",func():game.land(),160,62)
+	net_button=button("ПОДСАК",func():game.land(),326,62,true)
 	a1.add_child(net_button)
 	var a2:=hbox(av)
+	a2.alignment=BoxContainer.ALIGNMENT_END
 	cancel_button=button("Вымотать",func():game.retrieve(),176,56)
 	a2.add_child(cancel_button)
-	reel_button=button("ПОДМАТЫВАТЬ",Callable(),340,56,true)
+	reel_button=button("ПОДМАТЫВАТЬ",Callable(),326,65,true)
 	reel_button.button_down.connect(func():game.reel_on(true))
 	reel_button.button_up.connect(func():game.reel_on(false))
 	a2.add_child(reel_button)
@@ -224,6 +257,9 @@ func clear_modal() -> void:
 func modal_start(kind:String,shade:=0.54) -> Control:
 	clear_modal()
 	current_modal=kind
+	game.touch_id=-1
+	game.dragging=false
+	stick.clear()
 	modal=Control.new()
 	root.add_child(modal)
 	fill(modal)
@@ -238,30 +274,48 @@ func modal_start(kind:String,shade:=0.54) -> Control:
 func show_home() -> void:
 	hud.visible=false
 	game.reel_on(false)
-	var m:=modal_start("home",0.12)
-	var side:=rect(m,Vector4(0,0,0,1),Vector4(36,28,440,-28))
-	var p:=panel(side)
-	fill(p)
-	var v:=vbox(p,14)
-	v.add_child(label("BELARUS",47,LIGHT))
-	v.add_child(label("F E E D E R",35,GOLD))
-	var desc:=label("3D-симулятор фидерной ловли\nБелорусские водоёмы",21,MUTED)
-	v.add_child(desc)
+	var m:=modal_start("home",0.)
+	var image:=TextureRect.new()
+	image.texture=preload("res://assets/cover.jpg")
+	image.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	image.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	m.add_child(image)
+	fill(image)
+	var tint:=TextureRect.new()
+	var gradient:=GradientTexture2D.new()
+	gradient.gradient=Gradient.new()
+	gradient.gradient.colors=PackedColorArray([Color(.009,.042,.055,.92),Color(.014,.036,.048,.03)])
+	gradient.fill_to=Vector2(.65,0)
+	tint.texture=gradient
+	tint.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	m.add_child(tint)
+	fill(tint)
+	var side:=rect(m,Vector4(0,0,0,1),Vector4(72,58,458,-48))
+	var v:=vbox(side,10)
+	fill(v)
+	v.add_child(label("B E L A R U S",26,GOLD))
+	var logo:=label("FEEDER",86,LIGHT)
+	var font:=FontVariation.new()
+	font.base_font=ThemeDB.fallback_font
+	font.variation_embolden=.85
+	logo.add_theme_font_override("font",font)
+	v.add_child(logo)
+	v.add_child(label("Уровень %d    /    %d кр.    /    Уловов %d" % [1+game.sim.xp/150,game.sim.credits,game.sim.total_caught],18))
 	var space:=Control.new()
 	space.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	v.add_child(space)
-	v.add_child(button("НАЧАТЬ РЫБАЛКУ",func():show_locations(),0,64,true))
-	v.add_child(button("Снасти и оборудование",func():show_gear(),0,54))
-	v.add_child(button("Дневник уловов",func():show_journal(),0,54))
-	v.add_child(button("Настройки",func():show_settings(),0,54))
-	v.add_child(label("Уровень %d  ·  %d кредитов" % [1+game.sim.xp/150,game.sim.credits],18,GOLD))
-	v.add_child(label("Версия 0.2.1  /  офлайн",16,MUTED))
-	var caption_wrap:=rect(m,Vector4(1,1,1,1),Vector4(-530,-114,-30,-24))
-	var cap_panel:=panel(caption_wrap)
-	fill(cap_panel)
-	var cv:=vbox(cap_panel,4)
-	cv.add_child(label(C.LOCATIONS[game.sim.location].name,26))
-	cv.add_child(label(C.LOCATIONS[game.sim.location].region,18,MUTED))
+	var go:=button("Выбрать водоём    →",func():show_locations(),0,68,true)
+	go.add_theme_stylebox_override("normal",style(Color(.94,.73,.38),Color.TRANSPARENT,7))
+	go.add_theme_color_override("font_color",Color(.058,.096,.104))
+	go.add_theme_font_size_override("font_size",23)
+	v.add_child(go)
+	v.add_child(button("Снаряжение",func():show_gear(),0,53))
+	var links:=hbox(v,10)
+	for pair in [["Дневник",show_journal],["Настройки",show_settings]]:
+		var link:=button(pair[0],pair[1],0,53)
+		link.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		links.add_child(link)
+	v.add_child(label("v0.3.0     •     Офлайн",15,MUTED))
 
 func titled_modal(kind:String,title:String) -> VBoxContainer:
 	var m:=modal_start(kind,0.62)
@@ -328,7 +382,8 @@ func show_gear() -> void:
 	var v:=titled_modal("gear","Снасти  ·  %d кредитов" % game.sim.credits)
 	if game.sim.state!=game.sim.State.READY:
 		v.add_child(label("Сначала вымотай оснастку перед заменой снастей.",18,GOLD))
-		v.add_child(button("Вымотать оснастку",func(): game.reset_rig();show_gear(),0,58))
+		if game.sim.state in [game.sim.State.SINKING,game.sim.State.WAITING,game.sim.State.BITE]:
+			v.add_child(button("Вымотать оснастку",func(): back();game.retrieve(),0,58))
 		return
 	var tabs:=hbox(v,5)
 	for name in ["Удилища","Катушки","Оснастка","Прикормка","Кресла"]:
@@ -357,13 +412,16 @@ func show_gear() -> void:
 				gear_row(C.CHAIRS[i],["Складная рама · боковой стол","Телескопические ноги · фидер-арм","Платформа · педана · обвесы"][i],game.sim.chair==i,C.CHAIR_COSTS[i],i in game.sim.unlocked_chairs,func():choose("chair",i))
 		"Оснастка":
 			option("Кормушка",C.FEEDERS.map(func(d):return str(d.name)),game.sim.feeder,func(i):choose("feeder",i))
+			gear_box.add_child(label(C.FEEDER_HINTS[game.sim.feeder],17,MUTED))
 			option("Монтаж",C.RIGS,game.sim.rig,func(i):choose("rig",i))
 			option("Поводок",C.LEADERS.map(func(d):return "%.2f мм" % d),game.sim.leader,func(i):choose("leader",i))
-			gear_box.add_child(label("Вес кормушки с кормом: %d г · тест удилища: %d г" % [C.FEEDERS[game.sim.feeder].mass+16,C.RODS[game.sim.rod].test],18,GOLD))
+			gear_box.add_child(label("Вес кормушки с кормом: %d г · тест удилища: %d г" % [int(game.sim.actual_mass()),C.RODS[game.sim.rod].test],18,GOLD))
 		"Прикормка":
 			option("Насадка",C.BAITS,game.sim.bait,func(i):choose("bait",i))
 			option("Прикормочная смесь",C.MIXES,game.sim.mix,func(i):choose("mix",i))
-			gear_box.add_child(label("Повторные точные забросы концентрируют рыбу на кормовом пятне.",18,MUTED))
+			gear_box.add_child(label("Смесь в ведре   %d г    /    За заброс   %d г" % [game.sim.bucket,game.sim.portion()],18,MUTED))
+			gear_box.add_child(button("Замешать 1,5 кг",func():game.sim.bucket=1500.;shop_status="Ведро наполнено.";show_gear(),0,54))
+			gear_box.add_child(label("Закорм без поводка. После закорма переключись на ловлю с насадкой.",17,MUTED))
 
 func gear_row(name:String,description:String,equipped:bool,cost:int,owned:bool,cb:Callable) -> void:
 	var card:=panel(gear_box)
@@ -431,7 +489,7 @@ func show_settings() -> void:
 		graphics.add_child(button(["Экономное","Высокое","Ультра"][i],func():game.set_quality(i);show_settings(),150,48,game.quality==i))
 	v.add_child(button("Частота кадров: "+str(Engine.max_fps)+" FPS",func():Engine.max_fps=30 if Engine.max_fps==60 else 60;show_settings(),0,48))
 	v.add_child(label("Управление: перетаскивай пейзаж для обзора. Зажми заброс или подмотку.",19,MUTED))
-	v.add_child(label("Клавиатура: Space — заброс, E — подсечка, R — подмотка, F — подсак, Esc — меню.",17,MUTED))
+	v.add_child(label("WASD — ходьба, Q — кресло, G — режим, Space — бросок, E — подсечка, R — катушка, F — подсак.",17,MUTED))
 
 func show_catch(id:int,weight:float,reward:int) -> void:
 	hud.visible=false
@@ -460,12 +518,44 @@ func update_hud() -> void:
 	credit_label.text="%d кр.  /  ур. %d" % [s.credits,1+int(s.xp/150)]
 	status.text=s.state_label()
 	status.add_theme_color_override("font_color",Color(1,0.68,0.25) if s.state==s.State.BITE else GOLD)
-	metrics.text="Дистанция  %.1f м\nГлубина  %.1f м\nКормовое пятно  %.1f" % [s.distance,s.depth,s.feed]
-	equipment_label.text="%s\n%s  ·  %s" % [C.RODS[s.rod].name,C.FEEDERS[s.feeder].name,C.BAITS[s.bait]]
+	var ready:bool=s.state==s.State.READY
+	var waiting:bool=s.state==s.State.WAITING
+	var fighting:bool=s.state==s.State.FIGHT
+	stick.visible=w.walking
+	aimwrap.visible=not w.walking and s.state in [s.State.READY,s.State.CHARGING]
+	meters.visible=not w.walking
+	actions.visible=not w.walking
+	seat.visible=ready
+	var dist:float=w.foot.distance_to(Vector2(0,5.1))
+	seat.text=("Сесть" if dist<=2.25 else "К креслу · %.0f м"%dist) if w.walking else "Встать"
+	if w.walking:
+		status.text="НА БЕРЕГУ"
+		metrics.text="До кресла  %.1f м"%dist
+		equipment_label.text="Подойди к креслу, чтобы ловить."
+	else:
+		if ready:status.text="ЗАКОРМ ТОЧКИ" if s.feeding else "ЛОВЛЯ"
+		metrics.text="Корм в точке   %.0f / 22 г"%s.feed if ready else "%.1f м   /   %.1f м   /   %s"%[s.distance,s.depth,s.bottom]
+		if waiting:
+			metrics.text+="
+"+("Вышло корма  %.0f%%"%(100.*s.unloaded/maxf(1.,s.feed_mass)) if s.feeding else "Корм рядом   %.0f г"%s.feed)
+		equipment_label.text="%s   ·   %s
+%s   ·   %d г в ведре"%[C.FEEDERS[s.feeder].name,"Без поводка" if s.feeding else C.BAITS[s.bait],C.MIXES[s.mix],s.bucket]
+	mode.visible=ready
+	mode.text="К ловле" if s.feeding else "К закорму"
+	align_button.visible=ready and s.mark!=Vector3.ZERO
+	cast_button.visible=ready or s.state==s.State.CHARGING
+	cast_button.text="ЗАКОРМ" if s.feeding else "ЗАБРОС"
+	hook_button.visible=s.state==s.State.BITE
+	reel_button.visible=fighting
+	net_button.visible=fighting and s.distance<=3.1
+	cancel_button.visible=s.state in [s.State.WAITING,s.State.SINKING,s.State.BITE] and not s.feeding
+	drag_slider.visible=fighting or (ready and not s.feeding)
+	drag_value.visible=drag_slider.visible
 	meter_label.text="Натяжение / силы рыбы" if s.state==s.State.FIGHT else ("Сила заброса  %d%%" % int(s.power*100) if s.state==s.State.CHARGING else "Натяжение лески")
 	power_bar.visible=s.state==s.State.CHARGING
 	power_bar.value=s.power
-	tension_bar.visible=s.state!=s.State.CHARGING
+	tension_bar.visible=s.state!=s.State.CHARGING and not ready
+	if ready:meter_label.text="Дистанция по клипсе" if s.clip_distance>0 else "Свободный заброс"
 	tension_bar.value=clampf(s.tension,0,1)
 	tension_bar.add_theme_stylebox_override("fill",style(Color(0.90,0.31,0.23) if s.tension>0.86 else Color(0.54,0.77,0.41),Color(0,0,0,0),5))
 	stamina_bar.visible=s.state==s.State.FIGHT
@@ -475,6 +565,6 @@ func update_hud() -> void:
 	cast_button.disabled=not s.state in [s.State.READY,s.State.CHARGING]
 	hook_button.disabled=not s.state in [s.State.BITE,s.State.WAITING]
 	reel_button.disabled=s.state!=s.State.FIGHT
-	net_button.disabled=s.state!=s.State.FIGHT or s.distance>3.1
+	net_button.disabled=s.state!=s.State.FIGHT or s.distance>3.1 or s.tension>.88
 	cancel_button.disabled=not s.state in [s.State.CHARGING,s.State.WAITING,s.State.BITE,s.State.SINKING]
 	cancel_button.text="Выматывание…" if s.state==s.State.RETRIEVING else "Вымотать"

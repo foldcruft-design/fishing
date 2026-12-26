@@ -13,7 +13,7 @@ uniform float ripple_age=100.0;
 varying vec3 w;
 float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float n(vec2 p){vec2 i=floor(p);vec2 f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
-float shore(float x){return sin(x*0.033)*2.1+sin(x*0.085)*0.65+0.16*sin(x*0.71+shore_seed);}
+float shore(float x){return sin(x*0.033)*2.1+sin(x*0.085)*0.65+0.16*sin(x*0.71+shore_seed)+(shore_seed==83.?1.1*sin(x*.018):0.);}
 float wave(vec2 p,float t){
 	float v=sin(dot(p,vec2(1.3,1.7))+t*1.1+n(p*0.29)*2.5)*0.078;
 	v+=sin(dot(p,vec2(-2.7,0.84))+t*1.52+n(p*0.41)*3.1)*0.043;
@@ -29,7 +29,7 @@ void fragment(){
 	float dx=(wave(p+vec2(0.085,0.0),t)-h)/0.085;
 	float dz=(wave(p+vec2(0.0,0.085),t)-h)/0.085;
 	float d=length(w.xz-ripple_center.xz);
-	float ring=exp(-pow((d-ripple_age*1.3)*2.4,2.0))*sin((d-ripple_age*1.3)*33.0)*exp(-ripple_age*0.4);
+	float ring=exp(-pow(abs(d-ripple_age*1.3)*2.4,2.0))*sin((d-ripple_age*1.3)*33.0)*exp(-ripple_age*0.4);
 	float view_dist=length(CAMERA_POSITION_WORLD-w);
 	float normal_fade=mix(1.0,0.23,smoothstep(12.0,115.0,view_dist));
 	vec3 normal=normalize(vec3(-dx*(0.32+wind*0.31)*normal_fade,1.0,-dz*(0.32+wind*0.31)*normal_fade+ring*0.09));
@@ -37,18 +37,18 @@ void fragment(){
 	float fres=0.025+0.975*pow(1.0-max(dot(v,normal),0.0),4.5);
 	vec3 refl=reflect(-v,normal);
 	vec3 fake=mix(horizon_color,vec3(0.27,0.47,0.64),clamp(refl.y*2.1,0.0,1.0));
-	vec2 refuv=vec2(SCREEN_UV.x,1.0-SCREEN_UV.y)+normal.xz*0.010;
+	vec2 refuv=vec2(SCREEN_UV.x,1.0-SCREEN_UV.y)+normal.xz*vec2(.023,.042);
 	refuv=clamp(refuv,vec2(0.007),vec2(0.993));
 	vec2 blur=vec2(0.003,0.005)*(0.5+smoothstep(10.0,90.0,view_dist));
 	vec3 real_ref=(texture(reflection_map,refuv).rgb*2.0+texture(reflection_map,refuv+blur).rgb+texture(reflection_map,refuv-blur).rgb)*0.25;
 	real_ref=mix(real_ref,real_ref*vec3(0.68,0.77,0.76),0.52);
 	vec3 sky_ref=mix(fake*0.83,real_ref,reflection_strength*0.78);
 	float near_depth=clamp((shore(w.x)-w.z)*0.31,0.0,1.0);
-	vec3 shallow=vec3(0.27,0.29,0.19)*(0.82+n(p*2.3)*0.28);
+	vec3 shallow=vec3(.31,.30,.21)*(.77+n(w.xz*31.+normal.xz*.7)*.28+n(w.xz*4.)*.18);
 	vec3 deep=water_color.rgb*(0.69+n(p*0.13)*0.32);
 	vec3 base=mix(shallow,deep,near_depth);
 	float glitter=pow(max(dot(refl,normalize(sun_direction)),0.0),135.0);
-	vec3 col=mix(base,sky_ref,fres*0.63+0.08)+vec3(0.88,0.77,0.53)*glitter*0.16;
+	vec3 col=mix(base,sky_ref,fres*0.75+0.10)+vec3(0.88,0.77,0.53)*glitter*.45;
 	col+=vec3(0.18,0.22,0.17)*max(ring,0.0)*0.15;
 	ALBEDO=clamp(col,vec3(0.0),vec3(1.0));
 }

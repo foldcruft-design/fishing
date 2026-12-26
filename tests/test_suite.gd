@@ -20,6 +20,8 @@ func run() -> void:
 	sim.feeder=4
 	check(not sim.start_cast(),"overweight feeder rejected")
 	sim.feeder=0
+	sim.feeding=false
+	sim.feed_spots.append({"pos":Vector3(0,0,-53),"grams":100.,"mix":0,"radius":10.})
 	check(sim.start_cast(),"cast begins")
 	sim.tick(2)
 	check(is_equal_approx(sim.power,1),"power clamps")
@@ -27,7 +29,7 @@ func run() -> void:
 	check(sim.state==S.State.FLYING and sim.distance>20,"cast has trajectory and distance")
 	for i in range(80): sim.tick(0.1)
 	check(sim.state==S.State.WAITING and sim.feed>0,"settles and creates feed spot")
-	sim.bite_wait=0.1
+	sim.bite_wait=0.01
 	sim.tick(0.2)
 	check(sim.state==S.State.BITE,"bite arrives")
 	sim.tick(0.4)
@@ -71,6 +73,7 @@ func run() -> void:
 	# Ballistics, sinking, line and finite retrieval.
 	var phys:=S.new()
 	phys.rng.seed=1234
+	phys.feeding=false
 	phys.start_cast()
 	phys.tick(0.8)
 	phys.release_cast(0,Vector3(0,1.8,2))
@@ -91,6 +94,43 @@ func run() -> void:
 		phys.tick(0.05)
 		if phys.state==S.State.READY:break
 	check(phys.state==S.State.READY,"retrieval finishes at shore")
+	var feed:=S.new()
+	feed.rng.seed=314
+	check(feed.feeding and feed.actual_mass()==44.,"start in unhooked feed mode with correct loaded mass")
+	for j in range(2):
+		feed.start_cast()
+		feed.tick(.7)
+		feed.release_cast(0.,Vector3(0,2,2))
+		check(feed.clip_distance>0. and feed.state==S.State.FLYING,"automatic distance clip")
+		for i in range(600):
+			feed.tick(.05)
+			if feed.state in [S.State.READY,S.State.BITE]:break
+		check(feed.state==S.State.READY,"unhooked deposit and automatic retrieval")
+		if j==0:check(feed.feed<S.ACTIVE_GRAMS,"one small cage does not prime the mark")
+	var grams:=feed.concentration(feed.mark)
+	check(grams>S.ACTIVE_GRAMS and feed.bucket==1472,"repeat deposits build a swim and consume mix")
+	check(feed.concentration(feed.mark+Vector3.RIGHT*8.)<.1,"missed cast cannot borrow distant bait")
+	feed.tick(2.)
+	check(feed.concentration(feed.mark)<grams,"loose feed decays")
+	feed.switch_mode()
+	feed.start_cast()
+	feed.tick(1.7)
+	feed.release_cast(0.,Vector3(0,2,2))
+	for j in range(800):
+		feed.tick(.05)
+		if feed.state==S.State.BITE:break
+	check(feed.state==S.State.BITE,"fishing on a prepared mark triggers bite")
+	feed.select_location(1)
+	check(feed.feed_spots.is_empty() and feed.clip_distance==0 and feed.feeding,"new session clears swim")
+	feed.bucket=0.
+	check(not feed.start_cast(),"empty bucket blocks throw")
+	feed.bucket=1500.
+	feed.switch_mode()
+	feed.start_cast()
+	feed.tick(.4)
+	feed.release_cast(.2,Vector3(0,2,2))
+	for i in range(40):feed.tick(1.)
+	check(feed.state==S.State.WAITING and feed.bite_wait>0,"cold swim has no automatic bite")
 	# Instantiate the actual scene, including UI and 3D equipment.
 	var game:Node=load("res://main.tscn").instantiate()
 	root.add_child(game)
@@ -103,6 +143,21 @@ func run() -> void:
 		game.start_session(i)
 		await process_frame
 		check(game.sim.location==i and is_instance_valid(game.gear.feeder),"location "+str(i)+" generates and loads equipment")
+		check(absf(game.world.camera.position.x-game.gear.chair_root.position.x)<.001 and absf(game.world.camera.position.z-game.gear.chair_root.position.z)<.001,"seat anchored to chair")
+		game.toggle_seat()
+		game.ui.stick.axis=Vector2.RIGHT
+		var start:Vector2=game.world.foot
+		for step in range(12):game.move_player(.016)
+		check(game.world.walking and game.world.foot.distance_to(start)>.12,"virtual stick moves player")
+		game.cast_down()
+		check(game.sim.state==S.State.READY,"no cast while walking")
+		game.world.walk_to(Vector2(15,-40))
+		check(game.world.foot.y>game.world.shore(15),"shore collision")
+		game.toggle_seat()
+		check(game.world.walking,"distant seat button turns to station")
+		game.world.walk_to(Vector2(.85,5.4))
+		game.toggle_seat()
+		check(not game.world.walking,"sit back down in reach")
 		game.ui.show_gear()
 		for tab in ["Удилища","Катушки","Оснастка","Прикормка","Кресла"]:
 			game.ui.selected_tab=tab

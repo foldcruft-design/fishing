@@ -23,20 +23,27 @@ const FEEDERS = [
 	{"name":"Клетка 60 г", "mass":60, "capacity":1.0},
 	{"name":"Пуля 80 г", "mass":80, "capacity":0.9},
 	{"name":"Речная 100 г", "mass":100, "capacity":1.16},
-	{"name":"Речная 140 г", "mass":140, "capacity":1.28}
+	{"name":"Речная 140 г", "mass":140, "capacity":1.28},
+	{"name":"Закормочная XL 35 г","mass":35,"capacity":2.4},
+	{"name":"Флэт 45 г","mass":45,"capacity":1.05},
+	{"name":"Закрытая 50 г","mass":50,"capacity":0.93}
 ]
-const BAITS = ["Опарыш", "Мотыль", "Червь", "Кукуруза", "Горох"]
-const MIXES = ["Универсальная", "Лещ · сладкая", "Река · тяжёлая", "Плотва · мелкая"]
+const BAITS = ["Опарыш", "Мотыль", "Червь", "Кукуруза", "Горох", "Перловка", "Пеллетс", "Мотыль + опарыш", "Мини-бойл"]
+const MIXES = ["Универсальная", "Лещ · сладкая", "Река · тяжёлая", "Плотва · мелкая","Карп · зерно","Инертная · тёмная"]
 const RIGS = ["Патерностер", "Инлайн", "Несимметричная петля"]
 const LEADERS = [0.10, 0.12, 0.14, 0.18]
 const CHAIRS = ["Компактное кресло", "Фидерное кресло D36", "Платформа D36"]
 const CHAIR_COSTS = [0, 100, 240]
 const FISH = [
-	{"name":"Лещ", "latin":"Abramis brama", "min":0.35, "max":3.8, "body":1.28, "color":Color(0.66,0.58,0.35), "bait":[1,2,4], "value":55, "strength":0.85},
-	{"name":"Плотва", "latin":"Rutilus rutilus", "min":0.08, "max":0.8, "body":0.85, "color":Color(0.72,0.77,0.69), "bait":[0,1], "value":46, "strength":0.64},
-	{"name":"Густера", "latin":"Blicca bjoerkna", "min":0.10, "max":0.9, "body":1.21, "color":Color(0.67,0.73,0.66), "bait":[0,1,2], "value":48, "strength":0.64},
-	{"name":"Карась", "latin":"Carassius carassius", "min":0.18, "max":2.1, "body":1.22, "color":Color(0.68,0.56,0.27), "bait":[2,3], "value":62, "strength":0.91},
-	{"name":"Карп", "latin":"Cyprinus carpio", "min":0.7, "max":5.8, "body":1.12, "color":Color(0.61,0.48,0.27), "bait":[3,4], "value":76, "strength":1.08},
-	{"name":"Язь", "latin":"Leuciscus idus", "min":0.3, "max":2.4, "body":0.91, "color":Color(0.70,0.65,0.48), "bait":[2,4], "value":70, "strength":0.95},
+	{"name":"Лещ", "latin":"Abramis brama", "min":0.35, "max":3.8, "body":1.28, "color":Color(0.66,0.58,0.35), "bait":[1,2,4,5,7], "value":55, "strength":0.85},
+	{"name":"Плотва", "latin":"Rutilus rutilus", "min":0.08, "max":0.8, "body":0.85, "color":Color(0.72,0.77,0.69), "bait":[0,1,5,7], "value":46, "strength":0.64},
+	{"name":"Густера", "latin":"Blicca bjoerkna", "min":0.10, "max":0.9, "body":1.21, "color":Color(0.67,0.73,0.66), "bait":[0,1,2,7], "value":48, "strength":0.64},
+	{"name":"Карась", "latin":"Carassius carassius", "min":0.18, "max":2.1, "body":1.22, "color":Color(0.68,0.56,0.27), "bait":[2,3,5,6], "value":62, "strength":0.91},
+	{"name":"Карп", "latin":"Cyprinus carpio", "min":0.7, "max":5.8, "body":1.12, "color":Color(0.61,0.48,0.27), "bait":[3,4,6,8], "value":76, "strength":1.08},
+	{"name":"Язь", "latin":"Leuciscus idus", "min":0.3, "max":2.4, "body":0.91, "color":Color(0.70,0.65,0.48), "bait":[2,4,5,6], "value":70, "strength":0.95},
 	{"name":"Чехонь", "latin":"Pelecus cultratus", "min":0.12, "max":0.65, "body":0.55, "color":Color(0.74,0.81,0.82), "bait":[0,2], "value":52, "strength":0.72}
 ]
+
+const FEEDER_HINTS=["Быстро отдаёт корм на мелководье","Для средней дистанции и глубины","Компактная форма для дальнего заброса","Грунтозацепы удерживают на течении","Тяжёлая рама для сильной струи","Большой объём для стартового закорма","Корм на открытой площадке, медленный распад","Медленная отдача через отверстия"]
+const MIX_DENSITY=[1.0,1.08,1.25,.84,1.17,1.06]
+const MIX_TIME=[1.,1.16,1.54,.72,1.32,1.25]

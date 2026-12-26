@@ -55,7 +55,21 @@ var bite_wait := 0.0
 var overload_time := 0.0
 var slack_time := 0.0
 var reeling := false
-var feed_spots: Dictionary = {}
+# Deposits share world coordinates, so a misplaced cast cannot feed the whole swim.
+var feed_spots:Array[Dictionary]=[]
+var feeding:=true
+var feed_mass:=0.
+var unload_time:=0.
+var unloaded:=0.
+var deposit_index:=-1
+var bucket:=1500.
+var mark:=Vector3.ZERO
+var mark_yaw:=0.
+var pitch_deg:=36.
+var bottom:="—"
+var mix_affinity:=[0.,0.,0.,0.,0.,0.]
+const ACTIVE_GRAMS=22.0
+
 var feed := 0.0
 var casts := 0
 var credits := 160
@@ -77,6 +91,16 @@ func select_location(id: int) -> void:
 	state = State.READY
 	session_caught = 0
 	feed_spots.clear()
+	feeding=true
+	bucket=1500.
+	mark=Vector3.ZERO
+	mark_yaw=0.
+	cast_distance=0.
+	unloaded=0.
+	feed_mass=0.
+	deposit_index=-1
+	bottom="—"
+	casts=0
 	feed = 0.0
 	clip_distance = 0
 	distance = 0
@@ -87,9 +111,23 @@ func select_location(id: int) -> void:
 	reeling=false
 	reel_rate=0
 
+func portion() -> float:
+	return roundf(16.*float(C.FEEDERS[feeder].capacity)*float(C.MIX_DENSITY[mix]))
+
+func actual_mass() -> float:
+	return float(C.FEEDERS[feeder].mass)+portion()
+
+func switch_mode() -> void:
+	if state!=State.READY:return
+	feeding=not feeding
+	notice.emit("Закорм без поводка. После разгрузки кормушка вернётся." if feeding else "Ловля с насадкой. Забрось на кормовое пятно.")
+
 func start_cast() -> bool:
 	if state != State.READY: return false
-	var load: float = C.FEEDERS[feeder].mass+16.0
+	if bucket<portion():
+		notice.emit("Корм закончился. Замешай новую порцию в разделе «Прикормка».")
+		return false
+	var load: float = actual_mass()
 	if load>float(C.RODS[rod].test):
 		notice.emit("Перегруз: кормушка с кормом тяжелее теста удилища.")
 		return false
@@ -101,27 +139,42 @@ func start_cast() -> bool:
 func release_cast(yaw:float,origin:Vector3) -> void:
 	if state!=State.CHARGING:return
 	aim=yaw
-	var total_mass:float=C.FEEDERS[feeder].mass+16.0
+	feed_mass=portion()
+	bucket-=feed_mass
+	unloaded=0.
+	deposit_index=-1
+	var total_mass:float=actual_mass()
 	var suitability:=clampf(1.0-absf(total_mass-float(C.RODS[rod].test)*0.63)/float(C.RODS[rod].test)*0.65,0.61,1.0)
 	var direction:=Vector3(-sin(aim),0,-cos(aim))
 	# Full trajectory uses a ballistic arc (gravity 9.81 m/s²) with
 	# a calibrated casting energy and wind-dependent lateral displacement.
 	cast_distance=(9.0+pow(power,0.91)*65.0)*float(C.RODS[rod].power)*suitability
-	cast_distance=minf(cast_distance,float(C.LOCATIONS[location].bank)-7.0)
+	var shape:float=[1.,.96,1.13,.91,.86,.81,.94,.98][feeder]
+	var theta:=deg_to_rad(pitch_deg)
+	cast_distance*=shape*sin(2.*theta)/(1.+weather*.025)
+	cast_distance=minf(cast_distance,float(C.LOCATIONS[location].bank)-10.0)
 	if clip_distance>0:cast_distance=minf(cast_distance,clip_distance)
 	cast_distance=maxf(cast_distance,5.0)
 	distance=cast_distance
 	var spread:=rng.randf_range(-1.0,1.0)*(0.13+float(weather)*0.28)*(0.35+cast_distance/65.0)
-	target=direction*distance+Vector3(spread,0.035,0.8)
+	var crosswind:float=(float(weather)+.3)*sin(float(C.LOCATIONS[location].seed))*.86
+	target=direction*distance+Vector3(spread+crosswind*distance/50.,0.035,0.8)
+	if feeding and mark==Vector3.ZERO:
+		mark=target
+		mark_yaw=aim
+		clip_distance=cast_distance
 	cast_start=origin
 	trajectory=origin
-	flight_duration=clampf(sqrt(cast_distance/9.81)*1.12,1.0,3.8)
+	flight_duration=sqrt(2.*(maxf(0.,origin.y-target.y)+Vector2(target.x-origin.x,target.z-origin.z).length()*tan(theta))/9.81)
 	flight_velocity=(target-cast_start)/flight_duration+Vector3.UP*4.905*flight_duration
 	line_paid=0
 	underwater_position=target
 	var loc:Dictionary=C.LOCATIONS[location]
 	depth=maxf(0.7,float(loc.depth)*(0.58+minf(distance/70.0,0.65))+sin(distance*0.21)*0.55)
-	sink_speed=0.85+sqrt(total_mass/40.0)*0.48
+	var ridge:=sin(target.x*.23+target.z*.12+float(loc.seed))
+	depth=maxf(.65,depth+.46*ridge+.56*smoothstep(22.,26.,distance))
+	bottom="Ил" if ridge<-.3 else ("Ракушка" if ridge>.52 else "Песок")
+	sink_speed=(.52+sqrt(total_mass/40.)*.62)*float([1.,1.,1.25,1.04,1.05,.78,.85,1.1][feeder])
 	drift=0
 	tension=0.03
 	state=State.FLYING
@@ -129,26 +182,51 @@ func release_cast(yaw:float,origin:Vector3) -> void:
 	casts+=1
 	notice.emit("Заброс %.1f м · кормушка %d г" % [cast_distance,int(total_mass)])
 
-func feed_key() -> String:
-	return "%d:%d" % [roundi(aim*4.0),roundi((cast_distance+drift)/7.0)]
+func concentration(p:Vector3) -> float:
+	var grams:=0.
+	mix_affinity.fill(0.)
+	for spot in feed_spots:
+		var r:Vector3=p-spot.pos
+		var amount:float=spot.grams*exp(-(r.x*r.x+r.z*r.z)/(2.*spot.radius*spot.radius))
+		grams+=amount
+		mix_affinity[spot.mix]+=amount
+	return grams
+
+func age_feed(dt:float,current:float) -> void:
+	for i in range(feed_spots.size()-1,-1,-1):
+		var spot:=feed_spots[i]
+		var wash:float=current*(.26 if spot.mix==2 else 1.)
+		spot.grams*=exp(-dt*(.0019+wash*.004))
+		spot.pos.x+=wash*dt*.017
+		spot.radius=minf(2.6,spot.radius+.001*dt)
+		if spot.grams<.08 and i!=deposit_index:
+			feed_spots.remove_at(i)
+			if i<deposit_index:deposit_index-=1
 
 func settle() -> void:
-	var loc: Dictionary = C.LOCATIONS[location]
-	var current: float = loc.current
-	drift_rate = maxf(0.0,current*1.1-float(C.FEEDERS[feeder].mass)/110.0)
+	var current:float=C.LOCATIONS[location].current
+	var anchor:float=[1.,1.,.86,1.52,1.56,.91,1.15,.85][feeder]
+	drift_rate=maxf(0.,current*1.1-float(C.FEEDERS[feeder].mass)*anchor/110.)*(.75 if bottom=="Ил" else 1.)
 	underwater_position=target+Vector3(drift,-depth,0)
-	var key := feed_key()
-	var boost: float = float(C.FEEDERS[feeder].capacity)
-	if mix==2 and current>0.5: boost*=1.22
-	feed = minf(6.0,float(feed_spots.get(key,0.0))+boost)
-	feed_spots[key] = feed
-	var weather_factor := 1.0+weather*0.10
-	bite_wait = rng.randf_range(9.0,23.0)*weather_factor/(1.0+feed*0.18)
-	if drift_rate>0: bite_wait*=1.32
-	if mix==1 or mix==3: bite_wait*=0.91
-	state = State.WAITING
-	elapsed = 0.0
-	notice.emit("Кормушка на дне · %.1f м. Следи за квивертипом." % depth)
+	unload_time=float(C.MIX_TIME[mix])*float([3.,3.5,4.,4.,4.,1.8,7.,8.][feeder])/(1.+current*.35)
+	if feed_spots.size()>=64:feed_spots.pop_front()
+	deposit_index=feed_spots.size()
+	feed_spots.append({"pos":underwater_position,"grams":0.,"mix":mix,"radius":1.48 if mix==3 else 1.17})
+	feed=concentration(underwater_position)
+	bite_wait=rng.randf_range(7.,17.)*(1.+weather*.1)*(1.+.045*leader)
+	state=State.WAITING
+	elapsed=0.
+	notice.emit("Кормушка на дне. Идёт разгрузка." if feeding else "На дне · "+bottom+" · следи за вершинкой.")
+
+func unload(dt:float) -> void:
+	if deposit_index>=0 and unloaded<feed_mass:
+		var amount:=minf(feed_mass-unloaded,dt*feed_mass/unload_time)
+		var spot:=feed_spots[deposit_index]
+		var weight:float=spot.grams+amount
+		spot.pos=spot.pos.lerp(underwater_position,amount/maxf(.001,weight))
+		spot.grams=weight
+		unloaded+=amount
+	feed=concentration(underwater_position)
 
 func pick_fish() -> void:
 	var pool: Array = C.LOCATIONS[location].species
@@ -156,8 +234,11 @@ func pick_fish() -> void:
 	var sum := 0.0
 	for id in pool:
 		var w := 2.4 if bait in C.FISH[id].bait else 0.65
-		if mix==1 and id==0: w*=1.4
-		if mix==3 and id==1: w*=1.4
+		var favourite:int=[1,3,5,4,4,2,3][id]
+		w*=1.+minf(1.6,mix_affinity[favourite]/32.)
+		if id in [0,4]:w*=clampf(feed/50.,.48,1.65)
+		if feeder==6 and id in [3,4]:w*=1.5
+		if bottom=="Ракушка" and id in [0,5]:w*=1.25
 		sum+=w
 		weights.append(w)
 	var choice := rng.randf()*sum
@@ -253,6 +334,8 @@ func advance(dt:float) -> void:
 	elapsed+=dt
 	var loc:Dictionary=C.LOCATIONS[location]
 	var current:float=loc.current
+	age_feed(dt,current)
+	if state==State.READY and mark!=Vector3.ZERO:feed=concentration(mark)
 	match state:
 		State.CHARGING:
 			power=clampf(power+dt*0.59,0,1)
@@ -276,9 +359,20 @@ func advance(dt:float) -> void:
 		State.WAITING:
 			drift+=drift_rate*dt*0.5
 			underwater_position=target+Vector3(drift,-depth,0)
-			feed=maxf(0.0,feed-dt*0.008)
+			unload(dt)
+			if feeding:
+				if unloaded>=feed_mass-.001:
+					if mark==Vector3.ZERO:mark=underwater_position
+					feed=concentration(mark)
+					retrieve()
+				return
+			if feed<ACTIVE_GRAMS:
+				if elapsed>unload_time and elapsed<unload_time+dt*1.1:
+					notice.emit("Мало корма под насадкой. Вымотай и повтори закорм в точку.")
+				return
+			bite_wait-=dt*(.7+minf(feed,100.)*.012)/(1.+drift_rate*.8)
 			tension=0.10+sin(elapsed*3.1)*0.019+current*0.10+drift_rate*0.13
-			if elapsed>=bite_wait:
+			if bite_wait<=0.:
 				pick_fish()
 				state=State.BITE
 				elapsed=0.0
@@ -289,7 +383,7 @@ func advance(dt:float) -> void:
 			# Short taps, pause, then a firm pull instead of a uniform sine wave.
 			var tap:=pow(maxf(sin(elapsed*9.5+0.3),0.0),5.0)*0.22
 			bite_impulse=tap+smoothstep(0.45,0.95,elapsed)*0.16
-			tension=0.17+current*0.06+bite_impulse
+			tension=0.17+current*0.06+bite_impulse*float([1.,.92,1.15][rig])
 			if elapsed>bite_deadline:
 				state=State.WAITING
 				elapsed=0
@@ -297,7 +391,7 @@ func advance(dt:float) -> void:
 				notice.emit("Поклёвка пропущена.")
 		State.RETRIEVING:
 			reel_rate=lerpf(reel_rate,1.0,dt*5)
-			var gain:=4.0*float(C.REELS[reel].speed)
+			var gain:=(5.6 if feeding else 3.9)*float(C.REELS[reel].speed)/(1.+current*.25+float(C.FEEDERS[feeder].mass)*.001)
 			distance=maxf(0.0,distance-gain*dt)
 			var t:=1.0-clampf(distance/maxf(retrieve_distance,0.01),0,1)
 			var target_depth:=retrieve_depth*maxf(0,1-t*2.7)
@@ -305,7 +399,10 @@ func advance(dt:float) -> void:
 			line_paid=distance
 			tension=0.12+float(C.FEEDERS[feeder].mass)/650.0
 			if distance<0.7:
-				fail("Кормушка у берега. Оснастка вымотана.")
+				if feeding:
+					feed=concentration(mark)
+					fail("Точка готова. Выбери «Ловля»." if feed>=ACTIVE_GRAMS else "Повтори закорм по клипсе. Нужно 22 г в точке.")
+				else:fail("Кормушка вымотана.")
 		State.FIGHT:
 			fish_fight_time+=dt
 			var strength:float=C.FISH[fish_id].strength*sqrt(fish_weight)*stamina
@@ -313,7 +410,8 @@ func advance(dt:float) -> void:
 			var tug:float=0.12+strength*(0.17+surge*0.24)+current*0.06
 			var drag_limit:=0.20+drag*0.95*float(C.REELS[reel].drag)
 			reel_rate=lerpf(reel_rate,1.0 if reeling else 0.0,1.0-exp(-dt*7))
-			var wanted:=tug+reel_rate*0.30+(drag-0.50)*0.44
+			var stretch:=maxf(0.,distance-line_paid+.2)
+			var wanted:=minf(tug,drag_limit+.13)+reel_rate*.30+(drag-.50)*.44+stretch*.09
 			var a:float=1.0-float(C.RODS[rod].flex)*0.12
 			tension=lerpf(tension,clampf(wanted*a,0.035,1.40),1.0-exp(-dt*5.2))
 			peak_tension=maxf(tension,peak_tension-dt*0.23)
@@ -334,9 +432,10 @@ func advance(dt:float) -> void:
 			fish_offset=clampf(fish_offset+fish_offset_velocity*dt,-4.5,4.5)
 			fish_depth=lerpf(fish_depth,minf(depth*0.73,distance*0.13)*(0.65+surge*0.35),dt*2)
 			underwater_position=Vector3(-sin(aim)*distance+fish_offset,-fish_depth,-cos(aim)*distance+0.8)
-			if distance<3.1 and tension<0.88:notice.emit("Рыба у берега. Используй подсак!")
+			if distance<3.1 and tension<0.88 and fmod(fish_fight_time,2.)<dt:notice.emit("Рыба у берега. Используй подсак!")
 
 func state_label() -> String:
+	if feeding and state==State.WAITING:return "РАЗГРУЗКА"
 	return ["ГОТОВ К ЗАБРОСУ","ЗАБРОС","ПОЛЁТ","ПОГРУЖЕНИЕ","ОЖИДАНИЕ","ПОКЛЁВКА","ВЫВАЖИВАНИЕ","УЛОВ","ВЫМАТЫВАНИЕ"][state]
 
 func buy(kind:String,id:int) -> bool:
