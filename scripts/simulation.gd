@@ -65,6 +65,7 @@ var deposit_index:=-1
 var bucket:=1500.
 var mark:=Vector3.ZERO
 var mark_yaw:=0.
+var mark_pitch:=36.
 var pitch_deg:=36.
 var bottom:="—"
 var mix_affinity:=[0.,0.,0.,0.,0.,0.]
@@ -162,6 +163,7 @@ func release_cast(yaw:float,origin:Vector3) -> void:
 	if feeding and mark==Vector3.ZERO:
 		mark=target
 		mark_yaw=aim
+		mark_pitch=pitch_deg
 		clip_distance=cast_distance
 	cast_start=origin
 	trajectory=origin
@@ -335,7 +337,7 @@ func advance(dt:float) -> void:
 	var loc:Dictionary=C.LOCATIONS[location]
 	var current:float=loc.current
 	age_feed(dt,current)
-	if state==State.READY and mark!=Vector3.ZERO:feed=concentration(mark)
+	if state==State.READY:feed=concentration(mark) if mark!=Vector3.ZERO else 0.
 	match state:
 		State.CHARGING:
 			power=clampf(power+dt*0.59,0,1)
@@ -360,9 +362,10 @@ func advance(dt:float) -> void:
 			drift+=drift_rate*dt*0.5
 			underwater_position=target+Vector3(drift,-depth,0)
 			unload(dt)
+			tension=0.10+sin(elapsed*3.1)*0.019+current*0.10+drift_rate*0.13
 			if feeding:
 				if unloaded>=feed_mass-.001:
-					if mark==Vector3.ZERO:mark=underwater_position
+					if mark==Vector3.ZERO or casts==1:mark=feed_spots[deposit_index].pos
 					feed=concentration(mark)
 					retrieve()
 				return
@@ -371,7 +374,6 @@ func advance(dt:float) -> void:
 					notice.emit("Мало корма под насадкой. Вымотай и повтори закорм в точку.")
 				return
 			bite_wait-=dt*(.7+minf(feed,100.)*.012)/(1.+drift_rate*.8)
-			tension=0.10+sin(elapsed*3.1)*0.019+current*0.10+drift_rate*0.13
 			if bite_wait<=0.:
 				pick_fish()
 				state=State.BITE
@@ -410,7 +412,7 @@ func advance(dt:float) -> void:
 			var tug:float=0.12+strength*(0.17+surge*0.24)+current*0.06
 			var drag_limit:=0.20+drag*0.95*float(C.REELS[reel].drag)
 			reel_rate=lerpf(reel_rate,1.0 if reeling else 0.0,1.0-exp(-dt*7))
-			var stretch:=maxf(0.,distance-line_paid+.2)
+			var stretch:=maxf(0.,sqrt(distance*distance+fish_depth*fish_depth+fish_offset*fish_offset)-line_paid+.2)
 			var wanted:=minf(tug,drag_limit+.13)+reel_rate*.30+(drag-.50)*.44+stretch*.09
 			var a:float=1.0-float(C.RODS[rod].flex)*0.12
 			tension=lerpf(tension,clampf(wanted*a,0.035,1.40),1.0-exp(-dt*5.2))

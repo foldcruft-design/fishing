@@ -103,6 +103,14 @@ func environment() -> void:
 	sun.directional_shadow_max_distance=65.0
 	sun.shadow_bias=0.035
 	sun.shadow_normal_bias=0.8
+	var bounce:=DirectionalLight3D.new()
+	add_child(bounce)
+	bounce.light_cull_mask=4
+	bounce.rotation_degrees=Vector3(-23,-24,0)
+	bounce.light_color=Color(.89,.94,1.)
+	bounce.light_energy=.61
+	bounce.light_specular=.48
+	bounce.sky_mode=DirectionalLight3D.SKY_MODE_LIGHT_ONLY
 
 func terrain() -> void:
 	var mat:=ShaderMaterial.new()
@@ -200,11 +208,16 @@ func vegetation() -> void:
 	var types: Array[Array] = [[],[],[],[]]
 	var colors: Array[Array] = [[],[],[],[]]
 	for i in range(int(location.trees)*3):
-		var far := i < int(location.trees)*2.35
+		var far := i < int(location.trees)*2.55
 		var x := rng.randf_range(-320,320) if far else rng.randf_range(-65,65)
 		var z := far_shore(x)-rng.randf_range(1.3,36.0) if far else rng.randf_range(10,46)
 		if not far and z<17.0:continue
 		var y:=height_at(x,z)
+		if far and i%3==0:
+			var bush_height:=rng.randf_range(1.7,4.6)
+			var bush_z:=far_shore(x)-1.4
+			types[2].append(Transform3D(Basis.IDENTITY.scaled(Vector3(bush_height*2.15,bush_height,1)),Vector3(x,bush_height*.4,bush_z)))
+			colors[2].append(Color(.57,.64,.53))
 		var size:=rng.randf_range(5.1,14.8)*(1.03+0.29*sin(x*.053+location.seed))
 		var r:=rng.randf()
 		var tree_type:=0
@@ -224,7 +237,7 @@ func vegetation() -> void:
 		var x:=rng.randf_range(-48,48)
 		if absf(x)<3.0:continue
 		var z:=shore(x)+rng.randf_range(-0.35,1.5)
-		var h:=rng.randf_range(0.65,1.75)
+		var h:=rng.randf_range(0.8,1.95)
 		var b:=Basis(Vector3.UP,rng.randf_range(-0.5,0.5)).scaled(Vector3(h*0.90,h,1))
 		types[3].append(Transform3D(b,Vector3(x,height_at(x,z)+h*0.47,z)))
 		colors[3].append(Color.WHITE.darkened(rng.randf_range(0.0,0.20)))
@@ -303,13 +316,13 @@ func grass_and_stones() -> void:
 	var rc:Array[Color]=[]
 	var stone_t:Array[Transform3D]=[]
 	var stone_c:Array[Color]=[]
-	for i in range(10500):
-		var x:=rng.randf_range(-30,30)
-		var z:=shore(x)+rng.randf_range(0.20,13.6)
+	for i in range(15300):
+		var x:=rng.randf_range(-9,9) if i%3==0 else rng.randf_range(-30,30)
+		var z:=shore(x)+rng.randf_range(0.20,8.5 if i%3==0 else 13.6)
 		var is_reed:=z-shore(x)<1.9 and absf(x)>2.7
-		if absf(x)<1.5 and z<6.7 and rng.randf()<0.93:continue
+		if absf(x)<1.57 and z<6.7 and rng.randf()<0.986:continue
 		var y:=height_at(x,z)
-		var h:=rng.randf_range(0.12,0.43) if not is_reed else rng.randf_range(0.65,1.52)
+		var h:=rng.randf_range(0.15,0.46) if not is_reed else rng.randf_range(0.65,1.52)
 		var b:=Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(h,h,h))
 		var t:=Transform3D(b,Vector3(x,y-0.02,z))
 		var color:=Color(0.19,0.29,0.10).lerp(Color(0.44,0.48,0.21),rng.randf_range(0.0,0.62))
@@ -323,6 +336,30 @@ func grass_and_stones() -> void:
 	grass_batch.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	reeds_batch=G.batch(self,reeds,reed_mat,rt,rc)
 	reeds_batch.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Distinct cattail heads above the blades along the waterline.
+	var stems:Array[Transform3D]=[]
+	var heads:Array[Transform3D]=[]
+	for i in range(210):
+		var x:=rng.randf_range(-18.,18.)
+		if absf(x)<2.78:continue
+		var z:=shore(x)+rng.randf_range(-.25,1.15)
+		var root:=Vector3(x,height_at(x,z),z)
+		var h:=rng.randf_range(.8,1.69)
+		var b:=Basis(Vector3.FORWARD,rng.randf_range(-.22,.22))
+		stems.append(Transform3D(b.scaled_local(Vector3(.009,h,.009)),root+b.y*h*.5))
+		heads.append(Transform3D(b.scaled_local(Vector3(.037,.21,.037)),root+b.y*(h-.035)))
+	var stalk:=CylinderMesh.new()
+	stalk.height=1.
+	stalk.bottom_radius=.62
+	stalk.top_radius=.46
+	stalk.radial_segments=6
+	G.batch(self,stalk,G.mat(Color(.33,.37,.11)),stems)
+	var seed_head:=CapsuleMesh.new()
+	seed_head.radial_segments=8
+	seed_head.rings=2
+	seed_head.height=1.
+	seed_head.radius=.49
+	G.batch(self,seed_head,G.mat(Color(.32,.17,.075)),heads)
 	var rock:=SphereMesh.new()
 	rock.radial_segments=8
 	rock.rings=4

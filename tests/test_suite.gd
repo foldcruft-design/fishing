@@ -178,7 +178,22 @@ func run() -> void:
 	check(game.ui.current_modal=="catch" and is_instance_valid(game.gear.fish),"catch dialog and fish model")
 	game.finish_catch()
 	check(game.sim.state==S.State.READY,"catch release")
+	game.sim.state=S.State.FIGHT
+	game.sim.fish_weight=1.
+	game.sim.fish_id=3
+	game.sim.distance=2.
+	game.sim.tension=.31
+	game.sim.underwater_position=Vector3(.1,-.12,-1.6)
+	game.update_visual(.05)
+	game.land()
+	check(game.net_motion,"animated net takes control near shore")
+	var count:int=game.sim.total_caught
+	game.land()
+	await create_timer(1.42).timeout
+	check(game.ui.current_modal=="catch" and game.sim.total_caught==count+1,"scoop lands fish exactly once")
+	game.finish_catch()
 	game.audio.toggle()
+	await create_timer(.14).timeout
 	await process_frame
 	game.queue_free()
 	await process_frame

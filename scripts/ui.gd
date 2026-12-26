@@ -315,7 +315,7 @@ func show_home() -> void:
 		var link:=button(pair[0],pair[1],0,53)
 		link.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 		links.add_child(link)
-	v.add_child(label("v0.3.0     •     Офлайн",15,MUTED))
+	v.add_child(label("v0.3.1     •     Офлайн",15,MUTED))
 
 func titled_modal(kind:String,title:String) -> VBoxContainer:
 	var m:=modal_start(kind,0.62)
@@ -488,7 +488,7 @@ func show_settings() -> void:
 	for i in range(3):
 		graphics.add_child(button(["Экономное","Высокое","Ультра"][i],func():game.set_quality(i);show_settings(),150,48,game.quality==i))
 	v.add_child(button("Частота кадров: "+str(Engine.max_fps)+" FPS",func():Engine.max_fps=30 if Engine.max_fps==60 else 60;show_settings(),0,48))
-	v.add_child(label("Управление: перетаскивай пейзаж для обзора. Зажми заброс или подмотку.",19,MUTED))
+	v.add_child(label("Жест вверх меняет угол броска. «На точку» возвращает направление.",19,MUTED))
 	v.add_child(label("WASD — ходьба, Q — кресло, G — режим, Space — бросок, E — подсечка, R — катушка, F — подсак.",17,MUTED))
 
 func show_catch(id:int,weight:float,reward:int) -> void:
@@ -524,6 +524,8 @@ func update_hud() -> void:
 	stick.visible=w.walking
 	aimwrap.visible=not w.walking and s.state in [s.State.READY,s.State.CHARGING]
 	meters.visible=not w.walking
+	meters.offset_top=-219 if fighting or (ready and not s.feeding) else (-122 if ready else -150)
+	details.offset_bottom=207 if w.walking else 238
 	actions.visible=not w.walking
 	seat.visible=ready
 	var dist:float=w.foot.distance_to(Vector2(0,5.1))
@@ -534,6 +536,7 @@ func update_hud() -> void:
 		equipment_label.text="Подойди к креслу, чтобы ловить."
 	else:
 		if ready:status.text="ЗАКОРМ ТОЧКИ" if s.feeding else "ЛОВЛЯ"
+		if ready and s.feed>=s.ACTIVE_GRAMS:status.text="ТОЧКА ГОТОВА" if s.feeding else "ЛОВЛЯ"
 		metrics.text="Корм в точке   %.0f / 22 г"%s.feed if ready else "%.1f м   /   %.1f м   /   %s"%[s.distance,s.depth,s.bottom]
 		if waiting:
 			metrics.text+="
@@ -556,6 +559,7 @@ func update_hud() -> void:
 	power_bar.value=s.power
 	tension_bar.visible=s.state!=s.State.CHARGING and not ready
 	if ready:meter_label.text="Дистанция по клипсе" if s.clip_distance>0 else "Свободный заброс"
+	if s.state==s.State.CHARGING:metrics.text="Угол  %.0f°   /   Масса  %d г"%[s.pitch_deg,s.actual_mass()]
 	tension_bar.value=clampf(s.tension,0,1)
 	tension_bar.add_theme_stylebox_override("fill",style(Color(0.90,0.31,0.23) if s.tension>0.86 else Color(0.54,0.77,0.41),Color(0,0,0,0),5))
 	stamina_bar.visible=s.state==s.State.FIGHT

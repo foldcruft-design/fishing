@@ -24,6 +24,7 @@ var last_state:=-1
 var steps:=0.
 var walk_speed:=Vector2.ZERO
 var notice_time:=0.
+var net_motion:=false
 var quality:=1
 var weather_clock:=0.0
 var render_time:=0.0
@@ -101,7 +102,7 @@ func on_catch(id:int,weight:float,reward:int) -> void:
 	sim.save()
 	world.move_camera(0,-0.02,0.0)
 	gear.origin=gear.rest_origin
-	gear.rod_pose(0.02,0.33,-0.07)
+	gear.rod_pose(.02,.225,.095)
 	gear.draw_line(Vector3.ZERO,0,false)
 	gear.feeder.visible=false
 	gear.present_fish(world.camera,time)
@@ -120,17 +121,50 @@ func cast_down() -> void:
 		on_notice("Развернись к воде для заброса.")
 		return
 	sim.pitch_deg=clampf(36.+look_pitch*22.,20.,49.)
-	if sim.start_cast():audio.play_fx("cast")
+	if sim.start_cast():
+		notice_time=0.
+		audio.play_fx("cast")
 func cast_up() -> void:
 	if sim.state==sim.State.CHARGING and ui.current_modal=="":
-		sim.release_cast(look_yaw,gear.tip)
+		sim.release_cast(clampf(look_yaw,-.91,.91),gear.tip)
 func strike() -> void:
 	sim.strike()
 func reel_on(active:bool) -> void:
 	sim.reeling=active and sim.state==sim.State.FIGHT and in_session
 	if is_instance_valid(audio): audio.set_reeling(sim.reeling)
 func land() -> void:
-	sim.land()
+	if net_motion:return
+	if sim.state!=sim.State.FIGHT or sim.distance>3.1 or sim.tension>.88 or not is_instance_valid(gear.fish):
+		sim.land()
+		return
+	net_motion=true
+	reel_on(false)
+	ui.hud.visible=false
+	var net_node:Node3D=gear.landing_net
+	var rest:=net_node.position
+	var center:=Vector3(-.58,-.52,-3.33)
+	var from:Vector3=gear.fish.position
+	var contact:=Vector3(clampf(from.x,-1.15,1.15),.015,minf(from.z,-.54))
+	var tween:=create_tween()
+	tween.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tween.tween_method(func(t:float):
+		net_node.position=rest.lerp(contact-center-Vector3.UP*.11,t)
+		gear.fish.position=from.lerp(contact,t)
+		gear.fish.animate(time*13.,.11)
+		world.move_camera(lerpf(look_yaw,0.,t),lerpf(look_pitch,-.24,t),zoom)
+		gear.draw_line(gear.fish.position,.08,true),0.,1.,.51)
+	tween.tween_callback(func():on_splash(contact))
+	tween.tween_method(func(t:float):
+		var p:=contact.lerp(Vector3(-.27,.68,.85),t)
+		p.y+=.21*sin(t*PI)
+		net_node.position=p-center+Vector3.UP*lerpf(-.11,.12,t)
+		gear.fish.position=p
+		gear.fish.animate(time*10.,.052)
+		gear.draw_line(p,.18,true),0.,1.,.62)
+	tween.tween_callback(func():
+		net_node.position=rest
+		net_motion=false
+		sim.land())
 func retrieve() -> void:
 	sim.retrieve()
 func toggle_zoom() -> void:
@@ -145,6 +179,7 @@ func toggle_clip() -> void:
 		sim.clip_distance=sim.cast_distance
 		sim.mark=sim.target
 		sim.mark_yaw=sim.aim
+		sim.mark_pitch=sim.pitch_deg
 		on_notice("Дистанция заклипсована: %.1f м." % sim.clip_distance)
 	else:
 		on_notice("Сначала сделай заброс для фиксации дистанции.")
@@ -155,9 +190,6 @@ func set_quality(value:int) -> void:
 func set_weather(value:int) -> void:
 	sim.weather=value
 	world.update_weather(value)
-func reset_rig() -> void:
-	sim.fail("Оснастка вымотана.")
-	gear.hide_fish()
 
 func equip(kind:String,id:int) -> String:
 	if sim.state!=sim.State.READY: return "Сначала вымотай оснастку."
@@ -174,7 +206,7 @@ func equip(kind:String,id:int) -> String:
 
 func _physics_process(dt:float) -> void:
 	if not is_instance_valid(ui):return
-	if in_session and ui.current_modal=="":
+	if in_session and ui.current_modal=="" and not net_motion:
 		sim.tick(dt)
 		move_player(dt)
 		notice_time-=dt
@@ -184,6 +216,7 @@ func _process(dt:float) -> void:
 	time+=dt
 	if not is_instance_valid(ui):return
 	world.tick(dt)
+	if net_motion:return
 	if in_session and ui.current_modal=="":
 		weather_clock+=dt
 		if weather_clock>0.5:
@@ -266,7 +299,7 @@ func update_visual(dt:float) -> void:
 			if sim.distance<9 and world.ripple_time>1.6:world.ripple(Vector3(target.x,0.03,target.z))
 			if sim.distance<6.0 and not is_instance_valid(gear.fish):gear.show_fish(sim.fish_id,sim.fish_weight)
 			if is_instance_valid(gear.fish):
-				gear.fish.position=target+Vector3(0,0.08,0)
+				gear.fish.position=target+Vector3(0,.08+.18*maxf(0.,sin(time*4.3))*(1.-sim.stamina),0)
 				gear.fish.rotation.y=sim.aim+sin(time*3.1)*0.8
 				gear.fish.animate(time*11.0,0.12*sim.stamina)
 		sim.State.READY:
@@ -285,6 +318,7 @@ func update_visual(dt:float) -> void:
 	audio.set_reeling(reel_speed>0.05)
 
 func _unhandled_input(event:InputEvent) -> void:
+	if net_motion:return
 	if not is_instance_valid(ui):return
 	if event is InputEventKey and not event.echo:
 		if event.keycode==KEY_ESCAPE and event.pressed:
@@ -375,6 +409,6 @@ func move_player(dt:float) -> void:
 func align_mark() -> void:
 	if sim.mark==Vector3.ZERO:return
 	look_yaw=sim.mark_yaw
-	look_pitch=-.055
+	look_pitch=(sim.mark_pitch-36.)/22.
 	world.move_camera(look_yaw,look_pitch,zoom)
 	on_notice("Направление восстановлено. Забрось с запасом до клипсы.")

@@ -71,6 +71,7 @@ func run() -> void:
 	game.land()
 	await shot("05-bream")
 	game.audio.toggle()
+	await create_timer(.15).timeout
 	game.queue_free()
 	await process_frame
 	print("RENDER CHECK PASSED")

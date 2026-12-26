@@ -18,7 +18,7 @@ void fragment(){
 	float coarse=n(w.xz*.35);
 	float wet=1.-smoothstep(.04,.31,w.y+.04*n(w.xz*4.));
 	float trail=1.-smoothstep(.75,2.25,abs(w.x+.4*sin(w.z*.9)));
-	float blend=smoothstep(.39,.73,w.y+.32*(coarse-.5)+.19*(n(w.xz*4.)-.5)-trail*.55);
+	float blend=smoothstep(.26,.64,w.y+.30*(coarse-.5)+.22*(n(w.xz*4.)-.5)-trail*.58);
 	vec2 a=w.xz/3.7;
 	vec2 b=w.xz/3.15;
 	vec3 soil=texture(atlas,vec2(.51,.01)+fract(a)*.48).rgb;
@@ -32,7 +32,7 @@ void fragment(){
 		NORMAL=normalize(NORMAL+mat3(VIEW_MATRIX)*vec3(nm.x,0.,-nm.y)*.53);
 	}
 	float contact=1.-.49*exp(-dot(w.xz-vec2(0.,5.1),w.xz-vec2(0.,5.1))*3.5)-.36*exp(-dot(w.xz-vec2(-.92,4.35),w.xz-vec2(-.92,4.35))*6.);
-	ALBEDO=mix(soil,turf,blend)*(.87+coarse*.22)*(1.-wet*.35)*mix(.70,1.,arm.r)*contact;
+	ALBEDO=mix(soil*vec3(.87,.91,.94),turf,blend)*(.87+coarse*.22)*(1.-wet*.35)*mix(.70,1.,arm.r)*contact;
 	ROUGHNESS=mix(max(.38,arm.g),.3,wet);
 	SPECULAR=.19+wet*.27;
 }

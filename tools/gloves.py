@@ -49,5 +49,5 @@ for pose in ('grip','cup','crank'):
         out.write(pack('<II',len(v),len(faces)*3))
         out.write(v.astype('<f4').tobytes())
         out.write((-n).astype('<f4').tobytes())
-        out.write(faces.astype('<i4').tobytes())
+        out.write(faces[:,::-1].astype('<i4').tobytes())
     print(pose,len(v),len(faces))

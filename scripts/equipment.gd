@@ -84,10 +84,10 @@ func rebuild(rod_index:int,reel_index:int,chair_index:int,feeder_index:int) -> v
 		var dist:=t*rod_len
 		var r:=lerpf(0.015,0.0025,pow(t,0.85))
 		var m:Material=carbon
-		if dist<0.37:r=0.024;m=cork
-		elif dist<0.56:r=0.020;m=black
+		if dist<0.37:r=0.019;m=cork
+		elif dist<0.56:r=0.017;m=black
 		elif dist<0.71:r=0.019;m=lacquer
-		elif dist<0.91:r=0.021;m=cork
+		elif dist<0.91:r=0.018;m=cork
 		elif i>=segments-6:m=blank_tip if i%2==0 else G.mat(Color(0.13,0.15,0.12),0.5)
 		elif i in [11,23,34]:m=accent
 		var endr:=r*0.985
