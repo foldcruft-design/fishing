@@ -113,7 +113,7 @@ func run() -> void:
 		if i==4:await shot("06-river")
 		if i==6:
 			game.to_pier()
-			game.world.walk_to(game.world.foot+Vector2.DOWN*3.)
+			for step in range(24):game.world.walk_to(game.world.foot+Vector2.DOWN*.25)
 			game.pitch=-.27
 			game.world.move_camera(game.yaw,game.pitch,0.)
 			game.ui.sync()

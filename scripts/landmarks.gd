@@ -83,7 +83,7 @@ func build(world:Node3D) -> void:
 			boat(117.,bank.shore(115.)-7.,false,1.51,1.)
 		7:embankment()
 		8:
-			boat(-8.,bank.shore(-6.)-5.,false,1.35,1.)
+			boat(-4.42,bank.shore(-6.)-5.8,false,1.35,1.)
 			snags()
 	for i in range(4):
 		if grove[i].is_empty():continue
@@ -99,8 +99,8 @@ func build(world:Node3D) -> void:
 		var quad:=QuadMesh.new()
 		quad.size=Vector2.ONE
 		G.batch(self,quad,mat,coords,shade).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var m:=G.mat(Color.WHITE,.74)
-	m.vertex_color_use_as_albedo=true
+	var m:=ShaderMaterial.new()
+	m.shader=preload("res://shaders/landmark.gdshader")
 	if not beams.is_empty():G.batch(self,BoxMesh.new(),m,beams,beam_tints)
 	if not posts.is_empty():
 		var cyl:=CylinderMesh.new()
@@ -284,17 +284,34 @@ func embankment() -> void:
 		var b:=Vector3(x+6.,.9,bank.far_shore(x+6.))
 		beam(a,b,1.8,2.4,concrete)
 		var h:=rng.randf_range(6.,12.)
-		var root:=a+Vector3(0,0,-12.)
-		beam(root,root+Vector3.UP*h,6.,9.,Color("b49071").lightened(rng.randf()*.36))
+		var root:=a+Vector3(0,0,-14.-2.*sin(j*3.4))
+		if j%4==0 or absf(x-19.)<14.:
+			cluster(2,x,a.z-5.,9.,10.,.57,.14,.95)
+			continue
+		var pastel:=Color(["a17057","bea779","9b8064","a59c80","9f7762"][abs(j)%5])
+		beam(root,root+Vector3.UP*h,6.,9.,pastel)
+		var peak:=root+Vector3.UP*(h+2.6)
+		for side in [-1,1]:
+			beam(peak,root+Vector3(3.21*side,h,0),9.2,.3,Color("713e31"))
+		beam(root+Vector3(1.7,h,2.),root+Vector3(1.7,h+2.3,2.),.57,.64,Color("683e34"))
+		if j%3==0:cluster(0,x+1.,a.z-3.1,8.5,6.6,.72,0.,1.1)
 		beam(root+Vector3.UP*h,root+Vector3.UP*(h+.63),6.1,9.3,Color("524941"))
 		for k in range(3,int(h),3):
 			for l in [-1,1]:
 				var w:=root+Vector3(l*1.35,k,4.52)
 				beam(w,w+Vector3.UP*1.6,1.1,.12,zinc)
-	var ivory:=Color("eee3c5")
+			var ledge:=root+Vector3(0,k+1.94,4.55)
+			beam(ledge-Vector3.RIGHT*3.,ledge+Vector3.RIGHT*3.,.22,.19,Color("dbbe97"))
+	var ivory:=Color("c4b599")
 	var cap:=G.mat(Color("436765"),.41,.18)
-	var base:=Vector3(19,0,-137)
+	var base:=Vector3(19,0,-128)
 	beam(base,base+Vector3.UP*18.,25.,19.,ivory)
+	for i in range(-4,5):
+		var pier_base:=base+Vector3(i*2.7,1.,9.54)
+		beam(pier_base,pier_base+Vector3.UP*17.,.49,.62,Color("e1d5bc"))
+		for k in [4.,11.]:
+			var sill:=pier_base+Vector3(1.3,k,.04)
+			beam(sill,sill+Vector3.UP*3.5,1.18,.19,zinc)
 	for j in [-1,0,1]:
 		var tower:=base+Vector3(j*9.,16.,8. if j!=0 else -2.)
 		var h:=11. if j!=0 else 15.
@@ -305,6 +322,7 @@ func embankment() -> void:
 			beam(p+Vector3(0,-2.6,3.05),p+Vector3(0,-.4,3.05),1.6,.15,zinc)
 		var crown:=tower+Vector3.UP*h
 		G.ball(self,Vector3(7.,7.,7.),crown,cap,24)
+		beam(crown-Vector3.UP*.51,crown,6.8,6.8,Color("876e47"))
 		G.tube(self,crown+Vector3.UP*2.,crown+Vector3.UP*8.,2.5,cap,.11,20)
 		beam(crown+Vector3.UP*8.,crown+Vector3.UP*10.,.21,.21,Color("d4ac56"))
 		beam(crown+Vector3(-.72,9.,0),crown+Vector3(.72,9.,0),.21,.21,Color("d4ac56"))

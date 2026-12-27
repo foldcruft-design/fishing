@@ -284,6 +284,9 @@ func sync() -> void:
 		elif s.tension>.88:
 			clutch.text+="    ·    Ослабь!"
 			clutch.modulate=Color("ff856f")
+		elif s.pump>0. and s.burst<.3:
+			clutch.text+="    ·    Подмотай!"
+			clutch.modulate=GREEN
 		elif s.slack>1.5:
 			clutch.text+="    ·    Слабина!"
 			clutch.modulate=GOLD

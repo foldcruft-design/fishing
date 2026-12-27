@@ -72,6 +72,8 @@ var last_lake:=0
 var medals:=[]
 var earned:=false
 var max_bend:=0.
+var pump:=0.
+var recovery:=0.
 
 func fits(idx:int) -> bool:
 	var grams:float=C.LURES[idx].mass
@@ -200,7 +202,11 @@ func twitch() -> void:
 	if state==State.RETRIEVE:
 		jerk=1.
 		depth=maxf(0.,depth-.32)
-	elif state==State.FIGHT:jerk=.7
+	elif state==State.FIGHT and recovery<=0.:
+		# A lift only gains line when the handle is moving. Mistiming it loads the leader.
+		recovery=1.65
+		pump=.67
+		jerk=.92
 
 func miss() -> void:
 	missed+=1
@@ -219,6 +225,8 @@ func hook() -> void:
 	slipped=0.
 	peak=0.
 	max_bend=0.
+	recovery=0.
+	pump=0.
 	earned=false
 	burst=0.
 	next_run=rng.randf_range(.33,.9)
@@ -230,7 +238,7 @@ func hook() -> void:
 	overload=0.
 	phase=rng.randf_range(0.,TAU)
 	jerk=1.
-	notice.emit("На крючке! На рывках сбавляй темп.")
+	notice.emit("На рывке сбавь темп. В затишье смахни вверх и подмотай.")
 
 func choose_fish() -> void:
 	var pool:Array=C.LOCATIONS[location].species
@@ -334,8 +342,15 @@ func step(dt:float) -> void:
 		var stall:=smoothstep(.76*clutch,1.12*clutch,force)
 		var intake:=pull*(1.-stall)*clampf(1.-force*.54,.34,1.)
 		# Slipping drag limits effective line recovery even at high handle speed.
+		recovery=maxf(0.,recovery-dt)
+		pump=maxf(0.,pump-dt)
 		var reserve:=challenge*fatigue*float(C.FISH[fish_id].strength)
 		intake=minf(intake,dt*3.2/(1.+18.*reserve*reserve))
+		if pump>0.:
+			if burst<.3 and tension<.78:
+				intake=minf(pull,intake+.42*pull*(pump/.67))
+			elif burst>.6:
+				tension=minf(1.16,tension+.28*dt)
 		var outflow:=minf(dt*4.6,slipping*dt*3.4/(1.+power*1.65))
 		var capacity:=minf(65.,range_start+27.)
 		var old:=distance

@@ -12,7 +12,7 @@ const LOCATIONS = [
 	{"name":"Свитязь","region":"Гродненская область · Новогрудский район","current":.02,"bank":280.,"depth":4.8,"seed":815,"trees":355,"water":Color(.09,.31,.26),"sand":Color(.47,.38,.26),"species":[0,0,1,4]}
 ]
 const PEGS=preload("res://scripts/geography.gd").NAMES
-const HOURS=[7.3,15.2,18.8,12.3,9.3,6.6,10.4,18.3,7.1]
+const HOURS=[7.3,15.2,18.8,12.3,9.3,6.6,10.4,18.3,8.8]
 const RODS=[
 	{"name":"Crostage CRX-S702UL","length":2.13,"low":.4,"test":5.,"flex":.96,"action":"Extra Fast","color":Color(.11,.31,.32)},
 	{"name":"Crostage CRX-S762UL","length":2.29,"low":.4,"test":5.,"flex":1.06,"action":"Extra Fast","color":Color(.21,.17,.34)},

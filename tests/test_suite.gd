@@ -170,6 +170,19 @@ func run() -> void:
 			pike.tick(.05)
 		print("NANO_PIKE: ",rate," => ",pike.elapsed," s, ",pike.slipped," m")
 		check(pike.total==1 and pike.elapsed>=59.5 and pike.elapsed<120. and pike.slipped>4.,"Nano Zero pike fight "+str(rate))
+	var steady:=fight(1.,.48)
+	var lift:=fight(1.,.48)
+	for rig in [steady,lift]:
+		rig.rod=7
+		rig.next_run=2.
+		rig.wind(TAU)
+	lift.twitch()
+	simulate(steady,.2)
+	simulate(lift,.2)
+	check(lift.distance<steady.distance and lift.recovery>0.,"pump and wind between runs")
+	var remaining:float=lift.pump
+	lift.twitch()
+	check(lift.pump==remaining,"pump recovery")
 	var perch:=fight(.09,.48)
 	perch.rod=7
 	perch.fish_id=0
