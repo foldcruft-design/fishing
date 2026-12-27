@@ -34,6 +34,21 @@ func pointer(id:int,pos:Vector2,down:bool) -> void:
 	e.pressed=down
 	root.push_input(e,true)
 
+func fight(weight:float,drag_level:float) -> RefCounted:
+	var s:=S.new()
+	s.rng.seed=121
+	s.fish_id=1
+	s.fish_weight=weight
+	s.range_start=20.
+	s.distance=20.
+	s.drag=drag_level
+	s.mark=Vector3.FORWARD*20.
+	s.position=s.mark
+	s.state=S.State.BITE
+	s.hook()
+	s.next_run=0.
+	return s
+
 func run() -> void:
 	var sim:=S.new()
 	var dest:=Vector3(3,.035,-16)
@@ -110,6 +125,19 @@ func run() -> void:
 	sim.wind(TAU*24)
 	simulate(sim,2.)
 	check(sim.state==S.State.READY,"overload breaks line")
+	var light:=fight(.18,.48)
+	var heavy:=fight(3.2,.48)
+	var loose:=fight(3.2,.16)
+	simulate(light,.5)
+	simulate(heavy,.5)
+	simulate(loose,.5)
+	check(heavy.rod_bend()>light.rod_bend()+.2,"heavy fish visibly bends rod further")
+	check(heavy.distance>20. and heavy.slipped>0. and heavy.payout_turns()>0.,"fish pays out line against stationary handle")
+	check(loose.slipped>heavy.slipped and loose.tension<heavy.tension,"drag trades load for payout")
+	var tired:=fight(3.2,.48)
+	tired.fatigue=.11
+	simulate(tired,.5)
+	check(tired.slipped<heavy.slipped,"tired fish loses power")
 	var trial:=S.new()
 	trial.rng.seed=739
 	trial.gain=1.
@@ -126,7 +154,7 @@ func run() -> void:
 			trial.tick(.1)
 		if trial.state==S.State.FIGHT:auto_count+=1
 	print("BITE_TRIAL: ",trial.bites," bites in ",trial.casts," retrieves")
-	check(trial.bites>25 and trial.bites<175 and auto_count==0 and trial.total==0,"empty casts and zero auto-hook")
+	check(trial.bites>125 and trial.bites<230 and auto_count==0 and trial.total==0,"empty casts and zero auto-hook")
 	check(trial.pressure_at(trial.mark)<trial.pressure_at(trial.mark+Vector3.RIGHT*20),"repeated cast pressure")
 	var game:Node=load("res://main.tscn").instantiate()
 	game.sim.persistence=false
@@ -142,9 +170,20 @@ func run() -> void:
 		game.start_session(i,1)
 		await process_frame
 		check(game.world.ground.get_shader_parameter("hd")==true,"PBR biome "+str(i))
-		for k in range(3):
+		for k in range(S.Geo.PEG_X.size()):
 			game.relocate(k)
-			check(absf(game.world.foot.x-23.*(k-1))<.6,"spawn "+str(k))
+			check(absf(game.world.foot.x-S.Geo.PEG_X[k])<.6,"spawn "+str(k))
+			var x:float=game.world.foot.x
+			var goal:=Vector3(x,.035,game.world.shore(x)-14.)
+			check(game.world.clear_cast(game.edge(),goal),"clear casting lane %d/%d"%[i,k])
+		var safe:=true
+		for x in range(-180,181):
+			game.world.walk_to(Vector2(x,-400.))
+			if absf(game.world.foot.x-x)>.6 or game.world.foot.y<game.world.shore(game.world.foot.x):safe=false
+		check(safe and game.world.foot.x==180.,"360 m walk "+str(i))
+		game.world.walk_to(Vector2(-400.,-400.))
+		check(game.world.foot.x==-180.,"western limit "+str(i))
+		check(game.world.landmarks.kinds>0,"landmark geometry "+str(i))
 		game.relocate(1)
 		game.sim.rod=0
 		game.sim.lure=0

@@ -7,13 +7,14 @@ uniform vec3 sun_direction=vec3(-0.4,0.6,-0.6);
 uniform vec3 horizon_color=vec3(0.59,0.70,0.76);
 uniform float wind=0.45;
 uniform float flow=0.1;
-uniform float shore_seed=43.0;
+uniform sampler2D coastline : filter_linear,repeat_disable;
+uniform int region=0;
 uniform vec3 ripple_center=vec3(0.0);
 uniform float ripple_age=100.0;
 varying vec3 w;
 float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float n(vec2 p){vec2 i=floor(p);vec2 f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
-float shore(float x){return sin(x*0.033)*2.1+sin(x*0.085)*0.65+0.16*sin(x*0.71+shore_seed)+(shore_seed==83.?1.1*sin(x*.018):0.);}
+float shore(float x){return texture(coastline,vec2((x*2.+1024.5)/2048.,.5)).r;}
 float wave(vec2 p,float t){
 	float v=sin(dot(p,vec2(1.3,1.7))+t*1.1+n(p*0.29)*2.5)*0.078;
 	v+=sin(dot(p,vec2(-2.7,0.84))+t*1.52+n(p*0.41)*3.1)*0.043;
@@ -44,12 +45,17 @@ void fragment(){
 	vec3 real_ref=(texture(reflection_map,refuv).rgb*2.0+texture(reflection_map,refuv+blur).rgb+texture(reflection_map,refuv-blur).rgb)*0.25;
 	real_ref=mix(real_ref,real_ref*vec3(0.68,0.77,0.76),0.52);
 	vec3 sky_ref=mix(fake*0.83,real_ref,reflection_strength*.87);
-	float near_depth=clamp((shore(w.x)-w.z)*0.31,0.0,1.0);
+	float shore_d=max(0.,shore(w.x)-w.z);
+	float near_depth=smoothstep(.15,region==3?12.:(region==2?7.:4.),shore_d);
 	vec3 shallow=vec3(.31,.30,.21)*(.77+n(w.xz*31.+normal.xz*.7)*.28+n(w.xz*4.)*.18);
 	vec3 deep=water_color.rgb*(0.69+n(p*0.13)*0.32);
+	if(region==3){shallow*=vec3(1.54,1.67,1.58);deep=mix(vec3(.085,.42,.41),vec3(.016,.14,.25),smoothstep(4.,37.,shore_d));}
+	if(region==2){deep*=vec3(1.41,.84,.64);shallow*=vec3(1.,.83,.56);}
+	if(region==5){deep*=vec3(.61,.76,.55);}
+	if(region==4){deep+=vec3(.13)*smoothstep(.76,.97,n(p*vec2(.7,12.)))*smoothstep(1.,4.,shore_d);}
 	vec3 base=mix(shallow,deep,near_depth);
 	float glitter=pow(max(dot(refl,normalize(sun_direction)),0.0),135.0);
-	vec3 col=mix(base,sky_ref,fres*.74+.155)+vec3(0.88,0.77,0.53)*glitter*.45;
+	vec3 col=mix(base,sky_ref,fres*.74+(region==3?.045:.134))+vec3(0.88,0.77,0.53)*glitter*.45;
 	col+=vec3(0.18,0.22,0.17)*max(ring,0.0)*0.15;
 	ALBEDO=clamp(col,vec3(0.0),vec3(1.0));
 }

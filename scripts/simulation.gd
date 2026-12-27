@@ -57,6 +57,32 @@ var memory:=[]
 var casts:=0
 var bites:=0
 var missed:=0
+const Geo=preload("res://scripts/geography.gd")
+var payout:=0.
+var slipped:=0.
+var peak:=0.
+var burst:=0.
+var next_run:=0.
+var running:=0.
+var direction:=1.
+var opposing:Callable
+var last_peg:=1
+var last_lake:=0
+
+func rod_bend() -> float:
+	var flex:float=C.RODS[rod].flex
+	var load:=tension
+	if state==State.FIGHT:
+		var leverage:=sqrt(fish_weight)*(.23+.17*fatigue)
+		load=tension*(.68+leverage)+.065*burst*fatigue
+	return clampf(.022+flex*load,.022,1.63)
+
+func current_at(p:Vector3) -> float:
+	return Geo.flow(location,p.x,coast(p.x)-p.z)
+
+func payout_turns() -> float:
+	return slipped*float(C.REELS[reel].ratio)/float(C.REELS[reel].pick)
+
 
 func reset_session() -> void:
 	reset()
@@ -74,7 +100,7 @@ func pressure_at(p:Vector3) -> float:
 	var crowd:=0.
 	for e in memory:
 		crowd+=exp(-p.distance_squared_to(e[0])/38.-(play_time-float(e[1]))/90.)
-	return 1./(1.+crowd*.56)
+	return .29+.71/(1.+crowd*.41)
 
 
 func _init() -> void:
@@ -90,8 +116,8 @@ func coast(x:float) -> float:
 
 func depth_at(p:Vector3) -> float:
 	var d:=maxf(0.,coast(p.x)-p.z)
-	var mound:=sin(p.x*.31+p.z*.08+location)*.31+sin(p.z*.55)*.17
-	return maxf(.18,minf(1.,d*.12)*(.6+float(C.LOCATIONS[location].depth)*smoothstep(3.,35.,d)+mound))
+	if opposing.is_valid():d=minf(d,maxf(0.,p.z-opposing.call(p.x)))
+	return Geo.depth(location,p.x,d)
 
 func cast(tip:Vector3,aim:Vector3,edge:Vector3) -> bool:
 	if state!=State.READY:return false
@@ -166,6 +192,13 @@ func hook() -> void:
 	if state!=State.BITE or elapsed>strike_time:return
 	state=State.FIGHT
 	elapsed=0.
+	payout=0.
+	slipped=0.
+	peak=0.
+	burst=0.
+	next_run=rng.randf_range(.33,.9)
+	running=0.
+	direction=1. if rng.randf()>.5 else -1.
 	tension=.32
 	fatigue=1.
 	slack=0.
@@ -201,6 +234,10 @@ func choose_fish() -> void:
 	notice.emit("Удар! Смахни вверх или нажми «Подсечь».")
 
 func reset() -> void:
+	payout=0.
+	burst=0.
+	running=0.
+	slipped=0.
 	state=State.READY
 	distance=0.
 	elapsed=0.
@@ -240,28 +277,50 @@ func step(dt:float) -> void:
 	last_pull=pull
 	speed=lerpf(speed,pull/dt,1.-exp(-dt*12.))
 	jerk*=exp(-dt*5.)
-	var current:float=C.LOCATIONS[location].current
+	var current:=current_at(position)
 	var l:Dictionary=C.LURES[lure]
 	bottom=depth_at(position)
 	if state==State.FIGHT:
-		var force:float=C.FISH[fish_id].strength*sqrt(fish_weight)*fatigue
-		var rush:=pow(maxf(0.,sin(elapsed*2.35+phase)),3.)
-		var resistance:=force*(.17+.59*rush)+current*.07
-		var clutch:=.16+drag*.86
-		var slip:=maxf(0.,resistance-clutch)
-		var strain:=minf(.11+resistance+speed*(.064+.073*drag)+jerk*.16,clutch+.08+jerk*.08)
-		tension=lerpf(tension,strain,1.-exp(-dt*7.))
-		fatigue=maxf(.075,fatigue-dt*(.014+.021*speed+.017*rush))
+		# Runs have species-specific duration. The clutch lets the spool turn even with a stationary handle.
+		var mass:=sqrt(fish_weight)
+		var strength:float=C.FISH[fish_id].strength*mass
+		next_run-=dt
+		running=maxf(0.,running-dt)
+		if next_run<=0. and fatigue>.16:
+			direction*=-1.
+			running=rng.randf_range(.54,1.24)*float([.63,1.34,.88,.92,.78,1.4][fish_id])
+			next_run=running+rng.randf_range(1.05,2.38)+(1.-fatigue)*1.6
+		burst=lerpf(burst,1. if running>0. else 0.,1.-exp(-dt*(9. if running>0. else 4.)))
+		var headshake:=sin(phase+elapsed*(9.8-mass*2.7))*.039+sin(elapsed*3.1+phase)*.046
+		var force:=strength*fatigue*(.305+burst*.63+headshake)+current*.065
+		var clutch:=.075+drag*.96
+		var pull_load:=speed*(.038+mass*.039)
+		var strain:=minf(.045+force+pull_load+jerk*.16,clutch+.035+jerk*.075)
+		tension=lerpf(tension,strain,1.-exp(-dt*9.5))
+		peak=maxf(tension,peak)
+		var slipping:=maxf(0.,force-clutch)
+		var stall:=smoothstep(.76*clutch,1.12*clutch,force)
+		var intake:=pull*(1.-stall)*clampf(1.-force*.54,.34,1.)
+		var outflow:=minf(dt*4.6,slipping*dt*3.4)
+		var capacity:=minf(65.,range_start+27.)
+		var old:=distance
+		distance=minf(capacity,distance+outflow-intake)
+		payout=maxf(0.,distance-old)/dt
+		slipped+=payout*dt
+		if distance>=capacity and slipping>.1:tension=maxf(tension,1.06)
+		var exertion:=(.015+minf(2.4,speed)*.011+burst*.035+tension*.022)/(.83+mass*.38)
+		fatigue=maxf(.065,fatigue-dt*exertion)
 		overload=maxf(0.,overload+dt*(1. if tension>.94+(1.-float(C.RODS[rod].flex))*.15 else -1.65))
-		slack=maxf(0.,slack+dt*(1. if speed<.08 and tension<.26 else -2.))
+		slack=maxf(0.,slack+dt*(1. if speed<.08 and tension<.26 and payout<.04 else -2.))
 		if overload>.72 or slack>5.:
 			var reason:="Обрыв на рывке. Ослабь фрикцион." if overload>.72 else "Рыба сошла на слабине."
 			reset()
 			notice.emit(reason)
 			return
-		distance=minf(range_start+10.,distance+dt*(slip*2.1+force*rush*.28)-pull*clampf(.62+drag*.7-resistance*.28-slip*1.4,0.,1.))
-		depth=lerpf(depth,minf(bottom*.8,distance*.15)*(.53+.45*rush),dt*2.5)
-		lateral=lerpf(lateral,sin(elapsed*1.6+phase)*minf(distance*.31,2.6)*fatigue,dt*2.)
+		var dive:float=[.4,.51,.86,.27,.39,.19][fish_id]
+		depth=lerpf(depth,minf(bottom*.92,distance*.15)*(dive+.12*burst),dt*2.5)
+		var turn:=direction*(.36+burst*.64)*minf(distance*.41,2.1+mass*1.6)*fatigue
+		lateral=lerpf(lateral,turn+sin(elapsed*1.83+phase)*.24*fatigue,dt*(1.1+burst*.9))
 		if distance<1.35 and tension<.89:
 			state=State.LANDED
 			total+=1
@@ -306,24 +365,27 @@ func step(dt:float) -> void:
 			fit=.55+.88*fit/C.LOCATIONS[location].species.size()
 			var quality:=.12+rhythm*.36+clampf(technique,0.,1.3)*.52
 			var travel:=pull+dt*jerk*.55
-			interest+=travel*.023*quality*cover*pressure*feeding*fit*(1.+weather*.04)
+			interest+=travel*.042*quality*cover*pressure*feeding*fit*(1.+weather*.04)
 			if travel>0. and interest>=trigger and distance>1.8:choose_fish()
 	var axis:=(mark-anchor).normalized()
 	position=anchor+axis*distance+Vector3(-axis.z,0,axis.x)*lateral
 	position.z=minf(position.z,coast(position.x)-.15)
+	if opposing.is_valid():position.z=maxf(position.z,opposing.call(position.x)+.25)
 	position.y=.032-depth
 	paid=sqrt(distance*distance+depth*depth+lateral*lateral)
 
 func save() -> void:
 	if not persistence:return
 	var f:=FileAccess.open("user://spin.json",FileAccess.WRITE)
-	if f:f.store_string(JSON.stringify({"total":total,"best":best,"journal":journal,"rod":rod,"reel":reel,"lure":lure,"gain":gain,"drag":drag}))
+	if f:f.store_string(JSON.stringify({"last_lake":last_lake,"last_peg":last_peg,"total":total,"best":best,"journal":journal,"rod":rod,"reel":reel,"lure":lure,"gain":gain,"drag":drag}))
 
 func restore() -> void:
 	if not persistence:return
 	if not FileAccess.file_exists("user://spin.json"):return
 	var d:Variant=JSON.parse_string(FileAccess.get_file_as_string("user://spin.json"))
 	if not d is Dictionary:return
+	last_peg=clampi(int(d.get("last_peg",1)),0,Geo.PEG_X.size()-1)
+	last_lake=clampi(int(d.get("last_lake",0)),0,C.LOCATIONS.size()-1)
 	rod=clampi(int(d.get("rod",0)),0,C.RODS.size()-1)
 	reel=clampi(int(d.get("reel",0)),0,C.REELS.size()-1)
 	lure=clampi(int(d.get("lure",0)),0,C.LURES.size()-1)

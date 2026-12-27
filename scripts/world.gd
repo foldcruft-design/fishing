@@ -36,36 +36,49 @@ var texture_tree: Texture2D
 var grass_batch:MultiMeshInstance3D
 var reeds_batch:MultiMeshInstance3D
 
-func shore(x: float) -> float:
-	var seed := float(location.seed)
-	var extra := 1.1*sin(x*0.018) if seed==83 else 0.0
-	return sin(x*0.033)*2.1+sin(x*0.085)*0.65+0.16*sin(x*0.71+seed)+extra
-func far_shore(x: float) -> float:
-	var seed:=float(location.seed)
-	return -float(location.bank)+sin(x*0.031+seed*0.2)*7.0+sin(x*0.079)*3.2+(sin(x*0.013)*10.0 if seed==83 else 0.0)
-func height_at(x: float,z: float) -> float:
-	var near := z-shore(x)
-	var far := far_shore(x)-z
-	var h := maxf(near,far)
-	if h<0: return maxf(-float(location.depth),h*0.20)
-	var rise := 0.78*(1.0-exp(-h*0.48))
-	var terrain_noise := (sin(x*0.19)*cos(z*0.13)*0.37+sin(x*0.43+z*0.23)*0.15)*smoothstep(3.0,12.0,h)
-	var small := (sin(x*2.35+z*1.74)*0.032+sin(x*0.8-z*1.06)*0.055)*smoothstep(0.5,2.0,h)
-	return rise+terrain_noise+small+maxf(h-18.0,0.0)*0.031
+const Geo=preload("res://scripts/geography.gd")
+var region:=0
+var foliage_sections:=[]
+var landmarks:Node3D
+
+func shore(x:float) -> float:
+	return Geo.coast(region,x)
+func far_shore(x:float) -> float:
+	return Geo.opposite(region,x)
+
+func height_at(x:float,z:float) -> float:
+	var near:=z-shore(x)
+	var far:=far_shore(x)-z
+	var h:=maxf(near,far)
+	if h<0.:return h*.32
+	var scale_h:float=Geo.GRADE[region]
+	var rough:=sin(x*.18+region)*cos(z*.16)*.36+sin(x*.43+z*.23)*.12
+	var hill:=maxf(0.,h-5.)*.036*(1.+sin(x*.048+region))
+	if far>near:
+		if region==2:return .37*(1.-exp(-h*.15))+.13*rough
+		if region==1:hill+=smoothstep(.2,14.,h)*3.5
+		if region==4:hill+=smoothstep(.2,12.,h)*2.1
+		if region==3:hill+=smoothstep(.2,31.,h)*4.6
+	var small:=(sin(x*2.35+z*1.74)*.029+sin(x*.8-z*1.06)*.037)*smoothstep(.5,2.,h)
+	return .09+scale_h*(.72*(1.-exp(-h*.41))+rough*smoothstep(2.,10.,h)+hill)+small
 
 func setup(l:Dictionary) -> void:
 	location=l
+	region=[43,105,83,222,151,336].find(int(l.seed))
 	rng.seed=int(l.seed)
 	environment()
 	terrain()
 	water()
 	vegetation()
 	details()
+	landmarks=preload("res://scripts/landmarks.gd").new()
+	add_child(landmarks)
+	landmarks.build(self)
 	camera=Camera3D.new()
 	add_child(camera)
 	camera.fov=65.0
 	camera.near=0.035
-	camera.far=460.0
+	camera.far=670.0
 	camera.current=true
 	move_camera(0,0,0)
 	setup_reflection()
@@ -120,38 +133,40 @@ func terrain() -> void:
 	mat.set_shader_parameter("atlas",ATLAS)
 	mat.set_shader_parameter("sand",location.sand)
 	mat.set_shader_parameter("grass",Color(0.32,0.43,0.20))
-	# High resolution near bank, several lower density stretches on the opposite bank.
-	terrain_patch(-40,40,-5,25,0.40,mat)
-	terrain_patch(-210,-40,-10,50,2.0,mat)
-	terrain_patch(40,210,-10,50,2.0,mat)
-	terrain_patch(-40,40,25,50,2.0,mat)
-	var bank:float=location.bank
-	terrain_patch(-330,330,-bank-68,-bank+25,2.0,mat)
-func terrain_patch(x0:float,x1:float,z0:float,z1:float,step:float,mat:Material) -> void:
+	mat.set_shader_parameter("region",region)
+	# Strips follow the true edge on both banks. Coarser ground behind the trail.
+	for i in range(-5,5):
+		ribbon(i*48.,48.,.75,[-3.,0.,.4,.8,1.2,1.6,2.,2.5,3.,3.5,4.,5.,6.,7.,8.,9.,10.,11.,12.,13.,14.,15.,16.,17.,18.,19.,20.,21.,22.,24.,26.,28.,30.,34.,38.,44.,52.,64.,80.],false,mat)
+	ribbon(-560.,1120.,2.,[-5.,0.,.7,1.5,2.5,4.,6.,9.,12.,16.,21.,27.,33.,42.,58.,72.,98.],true,mat)
+
+func ribbon(x0:float,width:float,step:float,rows:Array,distant:bool,mat:Material) -> void:
 	var st:=SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for ix in range(ceili((x1-x0)/step)):
-		for iz in range(ceili((z1-z0)/step)):
-			var x:=x0+ix*step
-			var z:=z0+iz*step
-			var a:=Vector3(x,height_at(x,z),z)
-			var b:=Vector3(x+step,height_at(x+step,z),z)
-			var c:=Vector3(x,height_at(x,z+step),z+step)
-			var d:=Vector3(x+step,height_at(x+step,z+step),z+step)
-			for v:Vector3 in [a,b,c,b,d,c]:
-				st.add_vertex(v)
-	st.index()
+	for ix in range(roundi(width/step)+1):
+		var x:=x0+ix*step
+		var edge:=far_shore(x) if distant else shore(x)
+		for j in range(rows.size()):
+			var z:float=edge+rows[j]*(-1. if distant else 1.)
+			st.add_vertex(Vector3(x,height_at(x,z),z))
+			if j==0 or ix==0:continue
+			var d:=ix*rows.size()+j
+			var b:=d-rows.size()
+			for k in ([b-1,b,d-1,d-1,b,d] if distant else [b-1,d-1,b,b,d-1,d]):
+				st.add_index(k)
 	st.generate_normals()
 	G.mesh(self,st.commit(),mat)
 
 func water() -> void:
 	var p:=PlaneMesh.new()
-	p.size=Vector2(900,480)
+	p.size=Vector2(1500,1000)
 	water_mat=ShaderMaterial.new()
 	water_mat.shader=preload("res://shaders/water.gdshader")
 	water_mat.set_shader_parameter("water_color",location.water)
 	water_mat.set_shader_parameter("flow",location.current)
-	water_mat.set_shader_parameter("shore_seed",float(location.seed))
+	water_mat.set_shader_parameter("region",region)
+	var coastline:=Image.create(2048,1,false,Image.FORMAT_RF)
+	for i in range(2048):coastline.set_pixel(i,0,Color(shore(i*.5-512.),0.,0.))
+	water_mat.set_shader_parameter("coastline",ImageTexture.create_from_image(coastline))
 	var w:=G.mesh(self,p,water_mat,Vector3(0,0.025,-143))
 	w.layers=2
 	w.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -168,7 +183,7 @@ func setup_reflection() -> void:
 	reflect_camera.current=true
 	reflect_camera.cull_mask=1
 	reflect_camera.near=0.04
-	reflect_camera.far=460.0
+	reflect_camera.far=670.0
 	water_mat.set_shader_parameter("reflection_map",reflect_view.get_texture())
 	set_quality(quality)
 	update_reflection()
@@ -178,12 +193,9 @@ func set_quality(mode:int) -> void:
 	if loaded_quality!=quality and ground:
 		Pack.terrain(ground,int(location.seed),quality)
 		loaded_quality=quality
-	if is_instance_valid(grass_batch):
-		grass_batch.multimesh.visible_instance_count=int(grass_batch.multimesh.instance_count*[0.43,0.78,1.0][quality])
-	if is_instance_valid(reeds_batch):
-		reeds_batch.multimesh.visible_instance_count=int(reeds_batch.multimesh.instance_count*[0.60,0.90,1.0][quality])
-	if not is_instance_valid(reflect_view): return
-	reflect_view.size=Vector2i(384,216) if quality==1 else Vector2i(640,360)
+	for group in foliage_sections:
+		var mesh:MultiMesh=group[0].multimesh
+		mesh.visible_instance_count=int(mesh.instance_count*[.44,.78,1.][quality])
 	water_mat.set_shader_parameter("reflection_strength",0.0 if quality==0 else 0.79)
 	reflect_view.render_target_update_mode=SubViewport.UPDATE_DISABLED if quality==0 else SubViewport.UPDATE_ONCE
 	get_viewport().msaa_3d=Viewport.MSAA_DISABLED if quality==0 else Viewport.MSAA_2X
@@ -210,16 +222,18 @@ func vegetation() -> void:
 	var colors: Array[Array] = [[],[],[],[]]
 	for i in range(int(location.trees)*3):
 		var far := i < int(location.trees)*2.55
-		var x := rng.randf_range(-320,320) if far else rng.randf_range(-65,65)
-		var z := far_shore(x)-rng.randf_range(1.3,36.0) if far else rng.randf_range(10,46)
-		if not far and z<17.0:continue
+		var x := rng.randf_range(-450,450) if far else rng.randf_range(-235,235)
+		var z := far_shore(x)-rng.randf_range(1.3,36.0) if far else shore(x)+rng.randf_range(27,65)
+		if far and region==2 and sin(x*.047)<.56:continue
+		if far and region==0 and absf(x)<85.:continue
+		if far and region==5 and sin(x*.096)<-.52:continue
 		var y:=height_at(x,z)
 		if far and i%3==0:
 			var bush_height:=rng.randf_range(1.7,4.6)
 			var bush_z:=far_shore(x)-1.4
 			types[2].append(Transform3D(Basis.IDENTITY.scaled(Vector3(bush_height*2.15,bush_height,1)),Vector3(x,bush_height*.4,bush_z)))
 			colors[2].append(Color(.57,.64,.53))
-		var size:=rng.randf_range(5.1,14.8)*(1.03+0.29*sin(x*.053+location.seed))
+		var size:=rng.randf_range(3.,7.5) if region==2 else rng.randf_range(5.1,14.8)*(1.03+0.29*sin(x*.053+location.seed))
 		var r:=rng.randf()
 		var tree_type:=0
 		if int(location.seed) in [222,105]:tree_type=1 if r<0.76 else 0
@@ -234,8 +248,8 @@ func vegetation() -> void:
 			types[tree_type].append(Transform3D(Basis(Vector3.UP,PI/2).scaled(Vector3(w,size,1)),pos))
 			colors[tree_type].append(Color.WHITE.darkened(0.12))
 	# Two natural reed belts that leave an open fishing peg.
-	for i in range(145):
-		var x:=rng.randf_range(-48,48)
+	for i in range(575):
+		var x:=rng.randf_range(-210,210)
 		if opening(x):continue
 		var z:=shore(x)+rng.randf_range(-0.35,1.5)
 		var h:=rng.randf_range(0.8,1.95)
@@ -317,11 +331,11 @@ func grass_and_stones() -> void:
 	var rc:Array[Color]=[]
 	var stone_t:Array[Transform3D]=[]
 	var stone_c:Array[Color]=[]
-	for i in range(15300):
-		var x:=rng.randf_range(-9,9) if i%3==0 else rng.randf_range(-37,37)
-		var z:=shore(x)+rng.randf_range(0.20,8.5 if i%3==0 else 13.6)
+	for i in range(46000):
+		var x:=rng.randf_range(-187,187)
+		var z:=shore(x)+rng.randf_range(0.20,9.5 if i%3==0 else 26.)
 		var is_reed:=z-shore(x)<1.9 and not opening(x)
-		if opening(x) and z<6.7 and rng.randf()<0.986:continue
+		if opening(x) and z-shore(x)<(4. if region==3 else 3.) and rng.randf()<0.986:continue
 		var y:=height_at(x,z)
 		var h:=rng.randf_range(0.15,0.46) if not is_reed else rng.randf_range(0.65,1.52)
 		var b:=Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(h,h,h))
@@ -333,15 +347,13 @@ func grass_and_stones() -> void:
 			var r:=rng.randf_range(0.05,0.32)
 			stone_t.append(Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(r,r*0.5,r*0.76)),Vector3(x,y+0.01,z)))
 			stone_c.append(Color(0.36,0.34,0.29).lightened(rng.randf_range(0,0.25)))
-	grass_batch=G.batch(self,normal_blades,grass_mat,gt,gc)
-	grass_batch.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	reeds_batch=G.batch(self,reeds,reed_mat,rt,rc)
-	reeds_batch.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	section_grass(normal_blades,grass_mat,gt,gc)
+	section_grass(reeds,reed_mat,rt,rc)
 	# Distinct cattail heads above the blades along the waterline.
 	var stems:Array[Transform3D]=[]
 	var heads:Array[Transform3D]=[]
-	for i in range(210):
-		var x:=rng.randf_range(-18.,18.)
+	for i in range(460):
+		var x:=rng.randf_range(-185.,185.)
 		if opening(x):continue
 		var z:=shore(x)+rng.randf_range(-.25,1.15)
 		var root:=Vector3(x,height_at(x,z),z)
@@ -370,10 +382,11 @@ func grass_and_stones() -> void:
 
 func update_weather(mode:int) -> void:
 	weather=mode
-	wind=[0.35,0.76,1.05][mode]
+	wind=Geo.WIND[region]+[0.,.25,.51][mode]
 	water_mat.set_shader_parameter("wind",wind)
 	for m in plant_mats:m.set_shader_parameter("wind",wind)
-	env.fog_density=[0.00068,0.002,0.007][mode]
+	env.fog_density=Geo.FOG[region]+[0.,.001,.005][mode]
+	sky_mat.set_shader_parameter("rotation_offset",Geo.SKY_TURN[region])
 	sky_mat.set_shader_parameter("overcast",[0.04,0.60,0.85][mode])
 	update_time(clock)
 func update_time(hour:float) -> void:
@@ -442,12 +455,15 @@ func tick(delta:float) -> void:
 
 # A continuous walking strip follows the same heightfield that draws the visible bank.
 func walk_to(p:Vector2) -> void:
-	p.x=clampf(p.x,-36.,36.)
-	p.y=clampf(p.y,shore(p.x)+.28,15.8)
+	p.x=clampf(p.x,-Geo.LIMIT,Geo.LIMIT)
+	p.y=clampf(p.y,shore(p.x)+.35,shore(p.x)+26.)
 	for obstacle in trunks:
 		var delta:=p-obstacle
 		if delta.length()<.48:p=obstacle+delta.normalized()*.48
+	p.y=clampf(p.y,shore(p.x)+.35,shore(p.x)+26.)
 	foot=p
+	for group in foliage_sections:
+		group[0].visible=absf(p.x-group[1])<54.
 
 func near_grove() -> void:
 	var bark:=G.gear_mat(2,Color(.25,.21,.16),.95)
@@ -455,12 +471,13 @@ func near_grove() -> void:
 	var foliage:=ShaderMaterial.new()
 	foliage.shader=preload("res://shaders/tree.gdshader")
 	foliage.set_shader_parameter("foliage",texture_tree)
-	foliage.set_shader_parameter("tile",Vector2.ZERO)
+	foliage.set_shader_parameter("tile",Vector2(.5,0) if region in [1,3] else Vector2.ZERO)
 	foliage.set_shader_parameter("brightness",.67)
 	var cards:Array[Transform3D]=[]
-	for i in range(45):
-		var x:=rng.randf_range(-35,35)
-		var z:=rng.randf_range(6.,17.) if absf(x)>5 else rng.randf_range(11.,18.)
+	for i in range(136):
+		var x:=rng.randf_range(-192,192)
+		var z:=shore(x)+rng.randf_range(6.,31.)
+		if region==2 and sin(x*.062)<.65:continue
 		if i<4:
 			x=[-4.1,5.4,-7.2,9.3][i]
 			z=shore(x)+[3.8,4.2,2.2,3.7][i]
@@ -482,7 +499,7 @@ func near_grove() -> void:
 	G.batch(self,quad,foliage,cards)
 
 func opening(x:float) -> bool:
-	return absf(x)<2.8 or absf(absf(x)-23.)<3.6
+	return absf(x-Geo.PEG_X[Geo.nearest(x)])<4.2 or region==3 or (region==0 and sin(x*.064)>.14)
 
 func details() -> void:
 	var id:=int(location.seed)
@@ -492,7 +509,7 @@ func details() -> void:
 		rock.rings=7
 		var stones:Array[Transform3D]=[]
 		for i in range(125):
-			var x:=rng.randf_range(-34.,34.)
+			var x:=rng.randf_range(-189.,189.)
 			var z:=shore(x)-rng.randf_range(.2,8. if id==151 else 2.)
 			var r:=rng.randf_range(.16,.88) if id==151 else rng.randf_range(.1,.45)
 			if opening(x) and i%6!=0:continue
@@ -500,15 +517,15 @@ func details() -> void:
 		var stone:=ShaderMaterial.new()
 		stone.shader=preload("res://shaders/river.gdshader")
 		G.batch(self,rock,stone,stones)
-	if id in [336,83,43]:
+	if id in [336,83]:
 		var leaf:=CylinderMesh.new()
 		leaf.height=.01
 		leaf.top_radius=.12
 		leaf.bottom_radius=.12
 		leaf.radial_segments=12
 		var pads:Array[Transform3D]=[]
-		for j in range(22):
-			var x:=rng.randf_range(-38.,38.)
+		for j in range(42 if region==5 else 17):
+			var x:=rng.randf_range(-183.,183.)
 			if opening(x):continue
 			var z:=shore(x)-rng.randf_range(.45,4.6)
 			for i in range(22):
@@ -524,7 +541,7 @@ func details() -> void:
 		pad.shader=preload("res://shaders/river.gdshader")
 		pad.set_shader_parameter("pad",true)
 		G.batch(self,leaf,pad,pads)
-	if id in [43,105,222]:
+	if id==43:
 		for j in range(3):
 			var boat:=Node3D.new()
 			add_child(boat)
@@ -545,3 +562,24 @@ func reed_detail(tint:Color) -> ShaderMaterial:
 	mat.set_shader_parameter("kind",6)
 	mat.set_shader_parameter("base_color",tint)
 	return mat
+
+func section_grass(mesh:Mesh,mat:Material,poses:Array[Transform3D],colors:Array[Color]) -> void:
+	for cell in range(-8,8):
+		var local:Array[Transform3D]=[]
+		var shade:Array[Color]=[]
+		for i in range(poses.size()):
+			if floori(poses[i].origin.x/24.)==cell:
+				local.append(poses[i])
+				shade.append(colors[i])
+		if local.is_empty():continue
+		var batch:=G.batch(self,mesh,mat,local,shade)
+		batch.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		foliage_sections.append([batch,cell*24.+12.])
+
+func clear_cast(start:Vector3,aim:Vector3) -> bool:
+	for i in range(1,33):
+		var p:=start.lerp(aim,i/32.)
+		if p.z>=shore(p.x) or p.z<=far_shore(p.x):return false
+		for rect in landmarks.blocked:
+			if rect.has_point(Vector2(p.x,p.z)):return false
+	return true

@@ -8,14 +8,8 @@ const LOCATIONS = [
 	{"name":"Неман","region":"Гродненская область · Мосты","current":1.1,"bank":46.,"depth":3.1,"seed":151,"trees":315,"water":Color(.15,.31,.30),"sand":Color(.37,.33,.23),"species":[0,1,2,3,3,5]},
 	{"name":"Березина","region":"Минская область · Борисов","current":.45,"bank":66.,"depth":4.1,"seed":336,"trees":310,"water":Color(.13,.25,.19),"sand":Color(.4,.34,.23),"species":[0,1,1,2,3,4]}
 ]
-const PEGS=[
-	["Каменная коса","Парусный плёс","Мелководье"],
-	["Залив","Песчаный мыс","Свал"],
-	["Старая ива","Пойма","Протока"],
-	["Сосновый бор","Отмель","Гряда"],
-	["Валуны","Перекат","Обратная струя"],
-	["Кувшинки","Старица","Край камыша"]]
-const HOURS=[7.3,11.2,18.3,13.2,9.3,7.7]
+const PEGS=preload("res://scripts/geography.gd").NAMES
+const HOURS=[7.3,15.2,18.8,12.3,9.3,6.6]
 const RODS=[
 	{"name":"Crostage CRX-S702UL","length":2.13,"low":.4,"test":5.,"flex":.96,"action":"Extra Fast","color":Color(.11,.31,.32)},
 	{"name":"Crostage CRX-S762UL","length":2.29,"low":.4,"test":5.,"flex":1.06,"action":"Extra Fast","color":Color(.21,.17,.34)},

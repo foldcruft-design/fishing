@@ -8,6 +8,7 @@ uniform sampler2D field_Diffuse : source_color, filter_linear_mipmap_anisotropic
 uniform sampler2D field_nor_gl : filter_linear_mipmap, repeat_enable;
 uniform sampler2D field_arm : filter_linear_mipmap, repeat_enable;
 uniform bool hd=false;
+uniform int region=0;
 uniform vec4 sand : source_color;
 uniform vec4 grass : source_color;
 varying vec3 w;
@@ -32,7 +33,9 @@ void fragment(){
 		vec3 nm=mix(texture(bank_nor_gl,a).xyz,texture(field_nor_gl,b).xyz,blend)*2.-1.;
 		NORMAL=normalize(NORMAL+mat3(VIEW_MATRIX)*vec3(nm.x,0.,-nm.y)*.53);
 	}
-	float contact=1.-.49*exp(-dot(w.xz-vec2(0.,5.1),w.xz-vec2(0.,5.1))*3.5)-.36*exp(-dot(w.xz-vec2(-.92,4.35),w.xz-vec2(-.92,4.35))*6.);
+	float contact=.91+.09*coarse;
+	if(region==3){soil=mix(soil,vec3(.75,.655,.46),.46);blend*=smoothstep(.32,.68,w.y);}
+	if(region==2){soil=mix(soil,vec3(.63,.47,.29),.23);turf*=vec3(1.1,1.,.77);}
 	ALBEDO=mix(soil*vec3(.87,.91,.94),turf,blend)*(.87+coarse*.22)*(1.-wet*.35)*mix(.70,1.,arm.r)*contact;
 	ROUGHNESS=mix(max(.38,arm.g),.3,wet);
 	SPECULAR=.19+wet*.27;

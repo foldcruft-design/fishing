@@ -29,6 +29,8 @@ func run() -> void:
 	await shot("01-menu")
 	game.ui.show_locations()
 	await shot("07-map")
+	game.ui.choose_peg(4)
+	await shot("16-shore")
 	game.sim.rod=5
 	game.sim.reel=4
 	game.ui.tab=0
@@ -63,6 +65,15 @@ func run() -> void:
 	game.sim.elapsed=.21
 	game.ui.sync()
 	await shot("11-strike")
+	game.sim.hook()
+	game.sim.fish_id=1
+	game.sim.fish_weight=3.25
+	game.sim.next_run=0.
+	game.sim.tick(.23)
+	game.sim.tick(.23)
+	for i in range(13):game.visual(.045)
+	game.ui.sync()
+	await shot("17-run")
 	game.set_physics_process(true)
 	for i in range(6):
 		game.sim.state=game.sim.State.LANDED
@@ -71,10 +82,18 @@ func run() -> void:
 		game.catch_fish()
 		await shot(["04-perch","05-pike","12-zander","13-chub","14-ide","15-asp"][i])
 		game.release()
-	game.start_session(4,0)
-	game.yaw=-.48
-	game.toast_until=0.
-	await shot("06-river")
+	for i in range(6):
+		if i!=0:game.start_session(i,1)
+		else:game.relocate(1)
+		game.toast_until=0.
+		game.ui.hud.visible=false
+		game.gear.visible=false
+		await shot("lake-"+str(i))
+		game.ui.hud.visible=true
+		game.gear.visible=true
+		if i==4:await shot("06-river")
+	game.relocate(6)
+	await shot("18-east")
 	game.audio.toggle()
 	await create_timer(.15).timeout
 	game.queue_free()

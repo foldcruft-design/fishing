@@ -1,9 +1,10 @@
 extends CanvasLayer
 const C = preload("res://scripts/catalog.gd")
-const LIGHT := Color(0.94,0.96,0.91)
+const Geo=preload("res://scripts/geography.gd")
+const LIGHT := Color("f6f9f2")
 const MUTED := Color(0.67,0.77,0.72)
-const GOLD := Color(0.92,0.76,0.44)
-const GREEN := Color(.16,.51,.50)
+const GOLD := Color("d4f590")
+const GREEN := Color("87e4c4")
 var game:Node
 var theme_ui:Theme
 var root:Control
@@ -41,7 +42,7 @@ var peg_picker:Button
 var loaded_id:=-1
 const ATLAS=preload("res://assets/locations.jpg")
 
-func style(bg: Color,border := Color(0.48,0.61,0.53,0.30),radius := 8) -> StyleBoxFlat:
+func style(bg: Color,border := Color(0.48,0.61,0.53,0.30),radius := 16) -> StyleBoxFlat:
 	var s:=StyleBoxFlat.new()
 	s.bg_color=bg
 	s.border_color=border
@@ -62,12 +63,12 @@ func setup(parent_game:Node) -> void:
 	theme_ui.set_color("font_hover_color","Button",Color.WHITE)
 	theme_ui.set_color("font_pressed_color","Button",Color.WHITE)
 	theme_ui.set_color("font_disabled_color","Button",Color(0.53,0.59,0.55))
-	theme_ui.set_stylebox("normal","Button",style(Color(0.048,0.096,0.112,0.92)))
-	theme_ui.set_stylebox("hover","Button",style(Color(0.18,0.29,0.24,0.97),Color(0.60,0.77,0.65,0.65)))
-	theme_ui.set_stylebox("pressed","Button",style(Color(0.25,0.40,0.30,1),Color(0.80,0.86,0.65)))
+	theme_ui.set_stylebox("normal","Button",style(Color("112e30eb"),Color("c5eeed32")))
+	theme_ui.set_stylebox("hover","Button",style(Color("234945"),Color("c7eec59e")))
+	theme_ui.set_stylebox("pressed","Button",style(Color("31635b"),GOLD))
 	theme_ui.set_stylebox("disabled","Button",style(Color(0.10,0.15,0.14,0.43),Color(0.30,0.38,0.33,0.25)))
 	theme_ui.set_stylebox("focus","Button",style(Color(0,0,0,0),GOLD))
-	theme_ui.set_stylebox("panel","PanelContainer",style(Color(0.019,0.052,0.069,0.84)))
+	theme_ui.set_stylebox("panel","PanelContainer",style(Color("082123dd"),Color("b1cdc427"),19))
 	theme_ui.set_stylebox("background","ProgressBar",style(Color(0.11,0.17,0.15),Color(0.31,0.43,0.35),5))
 	theme_ui.set_stylebox("fill","ProgressBar",style(GREEN,Color(0,0,0,0),5))
 	root=Control.new()
@@ -90,9 +91,11 @@ func button(value:String,cb:Callable,wide:=0.0,high:=48.0,primary:=false) -> But
 	n.text=value
 	n.custom_minimum_size=Vector2(wide,high)
 	n.focus_mode=Control.FOCUS_NONE
-	if primary:
-		n.add_theme_stylebox_override("normal",style(Color(0.06,0.39,0.36),Color(0.53,0.72,0.51,0.75)))
-		n.add_theme_stylebox_override("hover",style(Color(0.108,0.48,0.464),GOLD))
+	n.add_theme_constant_override("h_separation",11)
+	n.add_theme_constant_override("icon_max_width",23)
+	var icons:={"Назад":5,"Мои снасти":1,"Снасти":1,"Меню":6,"Карта":0,"Дневник":2,"Настройки":3,"Сменить водоём":0,"Статистика":8,"Другой водоём":0,"Продолжить рыбалку":10}
+	if icons.has(value):n.icon=icon(icons[value])
+	if primary:accent(n)
 	if cb.is_valid(): n.pressed.connect(cb)
 	return n
 func vbox(parent:Node,gap:=8) -> VBoxContainer:
@@ -128,16 +131,30 @@ func bar(parent:Node,color:Color) -> ProgressBar:
 	var n:=ProgressBar.new()
 	n.max_value=1
 	n.show_percentage=false
-	n.custom_minimum_size=Vector2(220,15)
-	n.add_theme_stylebox_override("fill",style(color,Color(0,0,0,0),5))
+	n.custom_minimum_size=Vector2(220,10)
+	var track:=style(Color("254846"),Color.TRANSPARENT,5)
+	track.set_content_margin_all(0)
+	var progress:=track.duplicate() as StyleBoxFlat
+	progress.bg_color=color
+	n.add_theme_stylebox_override("background",track)
+	n.add_theme_stylebox_override("fill",progress)
 	parent.add_child(n)
 	return n
 
+func accent(n:Button) -> Button:
+	var base:=style(GOLD,Color.TRANSPARENT,16)
+	base.shadow_color=Color(0,0,0,.13)
+	base.shadow_size=5
+	base.shadow_offset=Vector2(0,3)
+	n.add_theme_stylebox_override("normal",base)
+	n.add_theme_stylebox_override("hover",style(Color("e6ffb5"),Color.TRANSPARENT,16))
+	n.add_theme_stylebox_override("pressed",style(Color("accd73"),Color.TRANSPARENT,16))
+	for key in ["font_color","font_hover_color","font_pressed_color","icon_normal_color","icon_hover_color","icon_pressed_color"]:n.add_theme_color_override(key,Color("102c29"))
+	return n
+
 func amber(n:Button) -> Button:
-	n.add_theme_stylebox_override("normal",style(Color("ffbe60"),Color.TRANSPARENT,10))
-	n.add_theme_stylebox_override("hover",style(Color("ffd18b"),Color.TRANSPARENT,10))
-	for key in ["font_color","font_hover_color"]:n.add_theme_color_override(key,Color("112229"))
-	n.add_theme_font_size_override("font_size",22)
+	accent(n)
+	n.add_theme_font_size_override("font_size",23)
 	return n
 
 func place(n:Control,parent:Control,anchor:Vector2,offset:Vector2,extent:Vector2) -> void:
@@ -156,13 +173,13 @@ func build_hud() -> void:
 	var info:=PanelContainer.new()
 	place(info,hud,Vector2.ZERO,Vector2(24,22),Vector2(332,80))
 	var col:=vbox(info,2)
-	zone=label("",21)
+	zone=heavy("",20,LIGHT)
 	col.add_child(zone)
 	status=label("",16,GOLD)
 	col.add_child(status)
 	gear_button=button("Снасти",show_gear)
-	place(gear_button,hud,Vector2(1,0),Vector2(-256,22),Vector2(118,54))
-	place(button("Меню",show_pause),hud,Vector2(1,0),Vector2(-128,22),Vector2(104,54))
+	place(gear_button,hud,Vector2(1,0),Vector2(-293,22),Vector2(136,56))
+	place(button("Меню",show_pause),hud,Vector2(1,0),Vector2(-146,22),Vector2(122,56))
 	stick=preload("res://scripts/stick.gd").new()
 	place(stick,hud,Vector2(0,1),Vector2(30,-214),Vector2(180,180))
 	dial=preload("res://scripts/dial.gd").new()
@@ -171,8 +188,8 @@ func build_hud() -> void:
 	marker=preload("res://scripts/marker.gd").new()
 	hud.add_child(marker)
 	marker.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	peg_picker=button("Участки берега",show_pegs)
-	place(peg_picker,hud,Vector2.ONE,Vector2(-246,-92),Vector2(218,59))
+	peg_picker=button("Карта",show_pegs)
+	place(peg_picker,hud,Vector2.ONE,Vector2(-181,-92),Vector2(151,59))
 	strike=button("Подсечь   ↑",Callable(),0.,60.,true)
 	strike.button_down.connect(func():game.sim.hook())
 	place(strike,hud,Vector2.ONE,Vector2(-250,-310),Vector2(222,66))
@@ -191,16 +208,23 @@ func build_hud() -> void:
 	readout=PanelContainer.new()
 	place(readout,hud,Vector2.ONE,Vector2(-366,-223),Vector2(338,199))
 	var v:=vbox(readout,5)
-	line_info=label("",17)
+	line_info=label("",16)
 	v.add_child(line_info)
 	tension=bar(v,GOLD)
 	tension.step=.001
 	energy=bar(v,Color("62d3be"))
 	energy.step=.001
-	clutch=label("",17)
+	clutch=label("",16)
 	v.add_child(clutch)
 	var row:=hbox(v,9)
 	drag=HSlider.new()
+	var track:=style(Color("335954"),Color.TRANSPARENT,5)
+	track.set_content_margin_all(4)
+	drag.add_theme_stylebox_override("slider",track)
+	var part:=track.duplicate() as StyleBoxFlat
+	part.bg_color=GOLD
+	drag.add_theme_stylebox_override("grabber_area",part)
+	drag.add_theme_stylebox_override("grabber_area_highlight",part)
 	drag.min_value=.1
 	drag.max_value=.95
 	drag.step=.01
@@ -235,8 +259,9 @@ func sync() -> void:
 	var s=game.sim
 	var ready:bool=s.state==s.State.READY
 	zone.text=C.LOCATIONS[s.location].name
-	var peg:int=clampi(roundi(game.world.foot.x/23.)+1,0,2)
-	status.text=C.PEGS[s.location][peg]+"   ·   "+C.LURES[s.lure].name
+	var peg:=Geo.nearest(game.world.foot.x)
+	status.text=C.PEGS[s.location][peg]+"   ·   "+str(roundi(Geo.LIMIT+game.world.foot.x))+" м   /   360 м"
+	if game.motion.length()>4.2:status.text="Бег   ·   "+status.text
 	if s.active():status.text=["","","","Проводка","Удар!","Вываживание"][s.state]+"   ·   "+C.REELS[s.reel].size
 	stick.visible=ready
 	gear_button.visible=ready
@@ -244,7 +269,18 @@ func sync() -> void:
 	strike.visible=s.state==s.State.BITE
 	window.visible=strike.visible
 	if strike.visible:window.value=1.-s.elapsed/s.strike_time
-	clutch.text="Фрикцион   %d %%"%roundi(s.drag*100.)
+	clutch.text="Фрикцион  %d %%"%roundi(s.drag*100.)
+	clutch.modulate=LIGHT
+	if s.state==s.State.FIGHT:
+		if s.payout>.04:
+			clutch.text+="    ·    Отдача  %.1f м/с"%s.payout
+			clutch.modulate=Color("f7c885")
+		elif s.tension>.88:
+			clutch.text+="    ·    Ослабь!"
+			clutch.modulate=Color("ff856f")
+		elif s.slack>1.5:
+			clutch.text+="    ·    Слабина!"
+			clutch.modulate=GOLD
 	toast.visible=game.clock<game.toast_until
 	dial.visible=s.active()
 	if not dial.visible:dial.clear()
@@ -253,6 +289,8 @@ func sync() -> void:
 	dial.queue_redraw()
 	readout.visible=s.active()
 	line_info.text="Леска  %.1f м    /    Глубина  %.1f м\n%s"%[s.paid,s.depth,"Натяжение   /   Силы рыбы" if s.state==s.State.FIGHT else ("На дне" if s.bottom-s.depth<.05 else "Натяжение")]
+	if s.state==s.State.FIGHT:
+		line_info.text="До рыбы   %.1f м      Отдано   %.1f м\nНатяжение   %d %%     Силы   %d %%"%[s.distance,s.slipped,roundi(s.tension*100.),roundi(s.fatigue*100.)]
 	tension.value=s.tension
 	energy.visible=s.state==s.State.FIGHT
 	energy.value=s.fatigue
@@ -290,6 +328,47 @@ func modal_start(kind:String,shade:=.73) -> Control:
 	fill(dim)
 	return modal
 
+func icon(index:int) -> AtlasTexture:
+	var at:=AtlasTexture.new()
+	at.atlas=preload("res://assets/nav.svg")
+	at.region=Rect2(index*32,0,32,32)
+	return at
+
+func symbol(parent:Control,index:int,at:Vector2,extent:float,color:Color) -> void:
+	var tx:=TextureRect.new()
+	tx.texture=icon(index)
+	tx.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	tx.modulate=color
+	tx.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	place(tx,parent,Vector2.ZERO,at,Vector2.ONE*extent)
+
+func fade(parent:Control,left:Color,right:Color,vertical:=false) -> void:
+	var tint:=TextureRect.new()
+	var grad:=GradientTexture2D.new()
+	grad.gradient=Gradient.new()
+	grad.gradient.colors=PackedColorArray([left,right])
+	grad.fill_to=Vector2(0,.94) if vertical else Vector2(.76,0)
+	tint.texture=grad
+	tint.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	tint.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	parent.add_child(tint)
+	fill(tint)
+
+func heavy(value:String,size:int,color:Color,slant:=false) -> Label:
+	var n:=label(value,size,color)
+	var font:=FontVariation.new()
+	font.base_font=ThemeDB.fallback_font
+	font.variation_embolden=.87
+	if slant:font.variation_transform=Transform2D(Vector2.RIGHT,Vector2(-.18,1.),Vector2.ZERO)
+	n.add_theme_font_override("font",font)
+	return n
+
+func home_tile(m:Control,idx:int,text:String,cb:Callable,x:float) -> void:
+	var tile:=button("",cb)
+	place(tile,m,Vector2(0,1),Vector2(x,-146),Vector2(172,100))
+	symbol(tile,idx,Vector2(19,15),29,GOLD)
+	place(label(text,19),tile,Vector2.ZERO,Vector2(20,54),Vector2(150,33))
+
 func show_home() -> void:
 	var m:=modal_start("home",1.)
 	var image:=TextureRect.new()
@@ -298,50 +377,46 @@ func show_home() -> void:
 	image.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	m.add_child(image)
 	fill(image)
-	var tint:=TextureRect.new()
-	var grad:=GradientTexture2D.new()
-	grad.gradient=Gradient.new()
-	grad.gradient.colors=PackedColorArray([Color(.016,.052,.066,.96),Color(.014,.036,.048,.03)])
-	grad.fill_to=Vector2(.61,0)
-	tint.texture=grad
-	tint.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
-	m.add_child(tint)
-	fill(tint)
-	var side:=rect(m,Vector4(0,0,0,1),Vector4(72,52,464,-54))
-	var v:=vbox(side,9)
-	fill(v)
-	v.add_child(label("B E L A R U S",26,GOLD))
-	var logo:=label("SPIN",98)
-	var font:=FontVariation.new()
-	font.base_font=ThemeDB.fallback_font
-	font.variation_embolden=.85
-	logo.add_theme_font_override("font",font)
-	v.add_child(logo)
-	v.add_child(label("Уловов   %d       Рекорд   %.2f кг"%[game.sim.total,game.sim.best],19))
-	var spacer:=Control.new()
-	spacer.size_flags_vertical=Control.SIZE_EXPAND_FILL
-	v.add_child(spacer)
-	v.add_child(amber(button("На воду     →",show_locations,0,69)))
-	v.add_child(button("Мои снасти",show_gear,0,57))
-	var links:=hbox(v,10)
-	for pair in [["Дневник",show_journal],["Настройки",show_settings]]:
-		var link:=button(pair[0],pair[1],0,55)
-		link.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-		links.add_child(link)
+	fade(m,Color("051718fc"),Color("08181200"))
+	fade(m,Color("08171900"),Color("051717a0"),true)
+	symbol(m,11,Vector2(62,41),36,GOLD)
+	place(label("Б Е Л А Р У С Ь    /    С П И Н Н И Н Г",15,LIGHT),m,Vector2.ZERO,Vector2(112,42),Vector2(380,32))
+	var stats:=button("Уловы   %d      ·      Рекорд   %.2f кг"%[game.sim.total,game.sim.best],show_journal)
+	stats.icon=icon(8)
+	place(stats,m,Vector2(1,0),Vector2(-398,37),Vector2(344,54))
+	place(heavy("BELARUS",76,LIGHT,true),m,Vector2(0,.5),Vector2(57,-233),Vector2(550,96))
+	place(heavy("SPIN",124,GOLD,true),m,Vector2(0,.5),Vector2(53,-163),Vector2(500,152))
+	var play:=amber(button("Выбрать водоём",show_locations))
+	play.icon=icon(4)
+	play.icon_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+	play.alignment=HORIZONTAL_ALIGNMENT_LEFT
+	place(play,m,Vector2(0,.5),Vector2(64,29),Vector2(388,78))
+	home_tile(m,1,"Снасти",show_gear,64.)
+	home_tile(m,2,"Дневник",show_journal,248.)
+	home_tile(m,3,"Настройки",show_settings,432.)
+	var id:int=game.sim.last_lake
+	var peg:int=game.sim.last_peg
+	var recent:=button("",func():enter(id,peg))
+	place(recent,m,Vector2.ONE,Vector2(-471,-146),Vector2(415,100))
+	symbol(recent,7,Vector2(19,31),33,GOLD)
+	place(label("БЫСТРЫЙ СТАРТ     /     "+Geo.NAMES[id][peg].to_upper(),13,MUTED),recent,Vector2.ZERO,Vector2(68,18),Vector2(330,25))
+	place(heavy(C.LOCATIONS[id].name,20,LIGHT),recent,Vector2.ZERO,Vector2(68,45),Vector2(330,35))
 
 func back() -> void:
 	if current_modal=="catch":game.release()
 	elif current_modal=="" and game.session:show_pause()
+	elif current_modal=="peg" and not game.session:show_locations()
 	elif game.session:resume()
 	else:show_home()
 
 func screen(kind:String,title:String) -> VBoxContainer:
-	var m:=modal_start(kind,.95)
+	var m:=modal_start(kind,.92)
+	fade(m,Color("13373be0"),Color("071818e8"),true)
 	var wrap:=rect(m,Vector4(0,0,1,1),Vector4(48,30,-48,-32))
-	var v:=vbox(wrap,16)
+	var v:=vbox(wrap,15)
 	fill(v)
 	var row:=hbox(v)
-	var heading:=label(title,32)
+	var heading:=heavy(title,33,LIGHT)
 	heading.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	row.add_child(heading)
 	row.add_child(button("Назад",back,123,52))
@@ -356,12 +431,12 @@ func photo(i:int) -> AtlasTexture:
 	return at
 
 func show_locations() -> void:
-	var v:=screen("locations","Водоёмы Беларуси")
+	var v:=screen("locations","Выбери водоём")
 	var grid:=GridContainer.new()
 	grid.columns=3
 	grid.size_flags_vertical=Control.SIZE_EXPAND_FILL
-	grid.add_theme_constant_override("h_separation",15)
-	grid.add_theme_constant_override("v_separation",15)
+	grid.add_theme_constant_override("h_separation",18)
+	grid.add_theme_constant_override("v_separation",18)
 	v.add_child(grid)
 	for i in range(C.LOCATIONS.size()):
 		var d:Dictionary=C.LOCATIONS[i]
@@ -373,41 +448,66 @@ func show_locations() -> void:
 		art.texture=photo(i)
 		art.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
 		art.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		card.add_child(art)
+		var mask:=rect(card,Vector4(0,0,1,1),Vector4(3,3,-3,-3))
+		mask.add_theme_stylebox_override("panel",style(Color.WHITE))
+		var clip:=Panel.new()
+		clip.add_theme_stylebox_override("panel",style(Color.WHITE,Color.TRANSPARENT,16))
+		clip.clip_children=CanvasItem.CLIP_CHILDREN_ONLY
+		clip.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		mask.add_child(clip)
+		fill(clip)
+		clip.add_child(art)
 		fill(art)
-		art.offset_left=5
-		art.offset_top=5
-		art.offset_right=-5
-		art.offset_bottom=-78
 		art.mouse_filter=Control.MOUSE_FILTER_IGNORE
-		place(label(d.name,21),card,Vector2(0,1),Vector2(15,-69),Vector2(340,29))
-		place(label(d.region,16,MUTED),card,Vector2(0,1),Vector2(15,-36),Vector2(340,20))
+		fade(clip,Color("06191a00"),Color("031415fd"),true)
+		var tag:=label(Geo.TAGS[i]+"    ·    7 точек",15,LIGHT)
+		tag.add_theme_stylebox_override("normal",style(Color("0b2427cf"),Color("ffffff29"),18))
+		place(tag,card,Vector2.ZERO,Vector2(18,19),Vector2(160,36))
+		place(heavy(d.name,21,LIGHT),card,Vector2(0,1),Vector2(21,-90),Vector2(340,36))
+		place(label(d.region,15,MUTED),card,Vector2(0,1),Vector2(21,-49),Vector2(340,24))
+		var arrow:=label("→",26,GOLD)
+		place(arrow,card,Vector2.ONE,Vector2(-49,-54),Vector2(40,34))
 
 func choose_peg(i:int) -> void:
 	loaded_id=i
 	var v:=screen("peg",C.LOCATIONS[i].name)
-	var h:=hbox(v,28)
+	var h:=hbox(v,26)
 	h.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	var left:=vbox(h,14)
+	left.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	var pic:=TextureRect.new()
 	pic.texture=photo(i)
 	pic.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
 	pic.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	pic.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	h.add_child(pic)
-	var c:=vbox(h,12)
-	c.custom_minimum_size.x=452
-	c.alignment=BoxContainer.ALIGNMENT_CENTER
-	c.add_child(label("Стартовый участок",26,GOLD))
-	c.add_child(label("Течение  %.2f м/с"%C.LOCATIONS[i].current,18,MUTED))
+	pic.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	left.add_child(pic)
+	var desc:=label(Geo.HINT[i],18)
+	desc.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	left.add_child(desc)
+	var chart:=preload("res://scripts/chart.gd").new()
+	chart.region=i
+	chart.active=game.session and game.sim.location==i
+	if chart.active:chart.here=game.world.foot.x
+	chart.custom_minimum_size.y=167
+	chart.selected.connect(func(idx):enter(i,idx))
+	left.add_child(chart)
 	var names:=PackedStringArray()
 	for id in C.LOCATIONS[i].species:
 		if not names.has(C.FISH[id].name):names.append(C.FISH[id].name)
-	var l:=label(" · ".join(names),18)
-	l.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	c.add_child(l)
-	for k in range(3):
-		c.add_child(button(C.PEGS[i][k],func():enter(i,k),0,65,k==1))
-	c.add_child(button("Другой водоём",show_locations,0,49))
+	left.add_child(label("  ·  ".join(names),16,MUTED))
+	var c:=vbox(h,10)
+	c.custom_minimum_size.x=406
+	c.alignment=BoxContainer.ALIGNMENT_CENTER
+	c.add_child(label("ТОЧКА СТАРТА",16,GOLD))
+	for j in range(Geo.ORDER.size()):
+		var k:int=Geo.ORDER[j]
+		var current:bool=chart.active and k==Geo.nearest(chart.here)
+		var dest:=button("  %02d      %s"%[j+1,Geo.NAMES[i][k]],func():enter(i,k),0,56,current or (not chart.active and k==1))
+		dest.alignment=HORIZONTAL_ALIGNMENT_LEFT
+		var dist:=label("Здесь" if current else "%d м"%int(Geo.PEG_X[k]+180.),16,Color("113431") if current or (not chart.active and k==1) else MUTED)
+		place(dist,dest,Vector2(1,.5),Vector2(-82,-14),Vector2(78,28))
+		c.add_child(dest)
+	c.add_child(button("Другой водоём",show_locations,0,52))
 
 func show_pegs() -> void:
 	if game.sim.state==game.sim.State.READY:choose_peg(game.sim.location)
@@ -417,7 +517,7 @@ func show_pause() -> void:
 	var s=game.sim
 	var card:=PanelContainer.new()
 	place(card,m,Vector2(.5,.5),Vector2(-357,-211),Vector2(714,422))
-	card.add_theme_stylebox_override("panel",style(Color(.022,.071,.089,.96),Color(.66,.79,.78,.28),20))
+	card.add_theme_stylebox_override("panel",style(Color("0a2223fa"),Color(.66,.79,.78,.28),20))
 	var stack:=vbox(card,14)
 	stack.alignment=BoxContainer.ALIGNMENT_CENTER
 	var top:=hbox(stack,26)
@@ -432,7 +532,7 @@ func show_pause() -> void:
 	title.add_child(label("П А У З А    /    %02d:%02d"%[int(s.play_time/60.),int(s.play_time)%60],15,GOLD))
 	title.add_child(label(C.LOCATIONS[s.location].name,26))
 	title.add_child(label("Забросы  %d     Поклёвки  %d     Улов  %d"%[s.casts,s.bites,session_fish()],17,MUTED))
-	stack.add_child(button("Продолжить рыбалку    →",resume,0,60,true))
+	stack.add_child(button("Продолжить рыбалку",resume,0,60,true))
 	var grid:=GridContainer.new()
 	grid.columns=2
 	grid.add_theme_constant_override("h_separation",12)
@@ -639,6 +739,20 @@ func show_catch() -> void:
 	v.add_child(amber(button("Отпустить",func():game.release(),0,62)))
 
 func enter(id:int,peg:int) -> void:
+	if not game.session or game.sim.location!=id:
+		var wait:=modal_start("loading",1.)
+		var art:=TextureRect.new()
+		art.texture=photo(id)
+		art.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+		art.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		wait.add_child(art)
+		fill(art)
+		fade(wait,Color("04181544"),Color("051d20fa"),true)
+		place(heavy(C.LOCATIONS[id].name,42,LIGHT),wait,Vector2(0,1),Vector2(61,-210),Vector2(880,67))
+		place(label("Загрузка берега     /     "+Geo.NAMES[id][peg],21,GOLD),wait,Vector2(0,1),Vector2(64,-135),Vector2(800,47))
+		await get_tree().process_frame
+		await get_tree().process_frame
+		if current_modal!="loading":return
 	if game.session and game.sim.location==id:
 		game.relocate(peg)
 		resume()

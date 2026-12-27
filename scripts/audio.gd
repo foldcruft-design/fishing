@@ -22,6 +22,7 @@ func _ready() -> void:
 	samples["splash"]=generate(0.72,1,false)
 	samples["bite"]=generate(0.19,2,false)
 	samples["reel"]=generate(1.0,3,true)
+	samples["drag"]=generate(1.0,5,true)
 	samples["cast"]=generate(0.45,4,false)
 	ambient.stream=samples.amb
 	ambient.play()
@@ -46,6 +47,9 @@ func generate(duration:float,kind:int,loop:bool) -> AudioStreamWAV:
 			2: s=(sin(t*TAU*950)*0.26+fast*0.32)*exp(-t*30)
 			3: s=(fast*0.55+sin(t*TAU*32)*0.09)*pow(maxf(sin(t*TAU*12),0),3)
 			4: s=fast*sin(t/duration*PI)*0.62
+			5:
+				var age:=fmod(t,.04)
+				s=(sin(age*TAU*2900.)*.83+fast*.4)*exp(-age*355.)
 		if loop:
 			var fade:=minf(1.0,minf(float(i),float(frames-1-i))/200.0)
 			s*=fade
@@ -63,7 +67,13 @@ func play_fx(key:String) -> void:
 	if sound_enabled and samples.has(key):
 		effects.stream=samples[key]
 		effects.play()
-func set_reeling(active:bool) -> void:
+func set_reeling(active:bool,payout:=0.) -> void:
+	var slipping:=payout>.04
+	var next:AudioStream=samples.drag if slipping else samples.reel
+	if reel.stream!=next:reel.stream=next
+	reel.pitch_scale=clampf(.62+payout*.76,.65,2.45) if slipping else 1.
+	reel.volume_db=-12. if slipping else -20.
+	active=active or slipping
 	if active and sound_enabled and not reel.playing: reel.play()
 	elif not active or not sound_enabled: reel.stop()
 func toggle() -> void:

@@ -5,6 +5,7 @@ const Simulation=preload("res://scripts/simulation.gd")
 const UI=preload("res://scripts/ui.gd")
 const Audio=preload("res://scripts/audio.gd")
 const C=preload("res://scripts/catalog.gd")
+const Geo=preload("res://scripts/geography.gd")
 var sim:=Simulation.new()
 var world:Node3D
 var gear:Node3D
@@ -63,6 +64,7 @@ func start_session(id:int,peg:=1) -> void:
 	world.setup(C.LOCATIONS[id])
 	world.update_weather(sim.weather)
 	sim.shoreline=world.shore
+	sim.opposing=world.far_shore
 	gear=Gear.new()
 	world.add_child(gear)
 	gear.setup(sim.rod,sim.reel,sim.lure)
@@ -73,15 +75,18 @@ func start_session(id:int,peg:=1) -> void:
 
 func relocate(peg:int) -> void:
 	if sim.state!=sim.State.READY:return
-	var x:float=[-23.,0.,23.][peg]
+	var x:float=Geo.PEG_X[peg]
+	sim.last_lake=sim.location
+	sim.last_peg=peg
+	sim.save()
 	world.walk_to(Vector2(x,world.shore(x)+1.2))
-	yaw=0.
-	pitch=-.155
+	yaw=[.08,.24,.31,-.23,-.52,-.18][sim.location] if peg==1 else atan2(world.shore(x+.5)-world.shore(x-.5),1.)*.56
+	pitch=-.104
 	world.bob=0.
 	motion=Vector2.ZERO
 	world.move_camera(yaw,pitch,0.)
 	selected=false
-	gear.yaw_state=.29
+	gear.yaw_state=yaw+.29
 	gear.angle_state=.08
 	gear.hands.grip_amount=1.
 	visual(.016)
@@ -93,6 +98,7 @@ func stop() -> void:
 	sim.save()
 	audio.set_reeling(false)
 	sim.shoreline=Callable()
+	sim.opposing=Callable()
 	if is_instance_valid(world):
 		remove_child(world)
 		world.queue_free()
@@ -140,6 +146,9 @@ func pick(p:Vector2) -> bool:
 	if d>sim.limit():
 		tell("Слишком далеко. Этой снастью можно забросить на %.0f м."%sim.limit())
 		return false
+	if not world.clear_cast(edge(),hit):
+		tell("На пути берег или причал. Смести метку.")
+		return false
 	aim=hit
 	selected=true
 	toast_until=0.
@@ -180,12 +189,14 @@ func _physics_process(dt:float) -> void:
 	if sim.state==sim.State.READY:
 		var keys:=Vector2(float(Input.is_key_pressed(KEY_D))-float(Input.is_key_pressed(KEY_A)),float(Input.is_key_pressed(KEY_S))-float(Input.is_key_pressed(KEY_W)))
 		var dir:Vector2=(keys+ui.stick.axis).limit_length().rotated(-yaw)
-		motion=motion.lerp(dir*3.25,1.-exp(-dt*13.))
+		var pace:=5.9 if ui.stick.sprint or Input.is_key_pressed(KEY_SHIFT) else 3.25
+		motion=motion.lerp(dir*pace,1.-exp(-dt*13.))
 		if motion.length()>.025:
 			selected=false
 			world.walk_to(world.foot+motion*dt)
-			stride+=dt*motion.length()*4.7
-		world.bob=sin(stride)*motion.length()*.009
+			sim.last_peg=Geo.nearest(world.foot.x)
+			stride+=dt*minf(4.,motion.length())*4.7
+		world.bob=sin(stride)*minf(4.,motion.length())*.007
 	world.move_camera(yaw,pitch,0.)
 	sim.tick(dt)
 	if sim.state==sim.State.SWING and sim.elapsed>=.32:sim.launch(gear.tip)
@@ -208,7 +219,7 @@ func _process(dt:float) -> void:
 
 func visual(dt:float) -> void:
 	var a:=.055+pitch*.68+sin(clock*1.7)*.006
-	var bend:=.024+sim.tension*.85*float(C.RODS[sim.rod].flex)
+	var bend:=sim.rod_bend()
 	var y:=yaw+.32
 	if sim.state==sim.State.SWING:
 		a+=sin(sim.elapsed/.32*PI)*1.13
@@ -216,10 +227,11 @@ func visual(dt:float) -> void:
 	elif sim.state==sim.State.FLIGHT:
 		bend+=cos(sim.elapsed*24.)*.2*exp(-sim.elapsed*5.)
 	elif sim.active():
-		a+=.125+sim.jerk*.42+(.18 if sim.state==sim.State.FIGHT else 0.)
+		a+=.125+sim.jerk*.42+(.26+sim.burst*.075 if sim.state==sim.State.FIGHT else 0.)
 		var d:Vector3=sim.position-world.camera.global_position
 		y=lerp_angle(y,atan2(-d.x,-d.z),.43)
 	gear.animate(world.camera,dt,bend,a,y,sim.turns,1. if sim.active() else 0.,world.bob*.36)
+	gear.spool.rotation.z=-TAU*sim.payout_turns()
 	var attached:=sim.state in [sim.State.READY,sim.State.SWING]
 	var p:Vector3=gear.tip+Vector3(.025*sin(clock*3.),-.32,.042*cos(clock*2.7)) if attached else sim.position
 	gear.lure_node.visible=attached or sim.state==sim.State.FLIGHT or (sim.state==sim.State.RETRIEVE and sim.depth<.06)
@@ -235,7 +247,7 @@ func visual(dt:float) -> void:
 		if world.ripple_time>1.2: world.ripple(Vector3(p.x,.03,p.z))
 	elif is_instance_valid(gear.fish):gear.hide_fish()
 	elif sim.active() and sim.depth<.06 and sim.speed>.1 and world.ripple_time>.85:world.ripple(Vector3(p.x,.03,p.z))
-	audio.set_reeling(sim.active() and sim.speed>.09)
+	audio.set_reeling(sim.active() and sim.speed>.09,sim.payout)
 
 func _unhandled_input(e:InputEvent) -> void:
 	if not is_instance_valid(ui):return
