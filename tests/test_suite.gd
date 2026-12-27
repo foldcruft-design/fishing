@@ -164,7 +164,13 @@ func run() -> void:
 	await process_frame
 	game.ui.choose_peg(0)
 	game.ui.show_settings()
+	await process_frame
+	await process_frame
+	check(game.ui.modal.get_child(-1).get_child(0).size.x<=1280.,"settings fit landscape")
+	game.sim.journal=[{"lake":1,"fish":4,"kg":.61,"lure":0,"cast":11.},{"lake":5,"spot":6,"time":13.6,"paid_out":4.1,"fish":1,"kg":1.2,"lure":1,"cast":16.}]
+	game.ui.heavy_first=true
 	game.ui.show_journal()
+	check(game.sim.journal[0].kg==.61,"sort preserves legacy journal order")
 	game.ui.show_home()
 	for i in range(6):
 		game.start_session(i,1)
@@ -199,6 +205,13 @@ func run() -> void:
 	for i in range(15):game._physics_process(.016)
 	touch(stick,0,stick.size*.5,false)
 	check(game.world.foot.x>.25 and stick.axis.is_zero_approx(),"touch walk")
+	game.relocate(3)
+	touch(stick,0,stick.size*.5,true)
+	drag(stick,0,stick.size*.5+Vector2(103,0))
+	for i in range(4000):game._physics_process(.016)
+	check(game.world.foot.x>170. and game.world.foot.y-game.world.shore(game.world.foot.x)<3.8,"follow a winding shore at a run")
+	touch(stick,0,stick.size*.5,false)
+	check(not stick.sprint,"release sprint")
 	game.relocate(1)
 	for i in range(3):
 		game.ui.tab=i

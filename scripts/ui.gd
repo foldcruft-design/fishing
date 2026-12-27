@@ -40,6 +40,7 @@ var tab:=0
 var check_info:Label
 var peg_picker:Button
 var loaded_id:=-1
+var heavy_first:=false
 const ATLAS=preload("res://assets/locations.jpg")
 
 func style(bg: Color,border := Color(0.48,0.61,0.53,0.30),radius := 16) -> StyleBoxFlat:
@@ -272,7 +273,10 @@ func sync() -> void:
 	clutch.text="Фрикцион  %d %%"%roundi(s.drag*100.)
 	clutch.modulate=LIGHT
 	if s.state==s.State.FIGHT:
-		if s.payout>.04:
+		if s.spool_empty:
+			clutch.text="Запас исчерпан! Затяни фрикцион"
+			clutch.modulate=Color("ff856f")
+		elif s.payout>.04:
 			clutch.text+="    ·    Отдача  %.1f м/с"%s.payout
 			clutch.modulate=Color("f7c885")
 		elif s.tension>.88:
@@ -359,7 +363,7 @@ func heavy(value:String,size:int,color:Color,slant:=false) -> Label:
 	var font:=FontVariation.new()
 	font.base_font=ThemeDB.fallback_font
 	font.variation_embolden=.87
-	if slant:font.variation_transform=Transform2D(Vector2.RIGHT,Vector2(-.18,1.),Vector2.ZERO)
+	if slant:font.variation_transform=Transform2D(Vector2(1.,.15),Vector2.DOWN,Vector2.ZERO)
 	n.add_theme_font_override("font",font)
 	return n
 
@@ -383,7 +387,7 @@ func show_home() -> void:
 	place(label("Б Е Л А Р У С Ь    /    С П И Н Н И Н Г",15,LIGHT),m,Vector2.ZERO,Vector2(112,42),Vector2(380,32))
 	var stats:=button("Уловы   %d      ·      Рекорд   %.2f кг"%[game.sim.total,game.sim.best],show_journal)
 	stats.icon=icon(8)
-	place(stats,m,Vector2(1,0),Vector2(-398,37),Vector2(344,54))
+	place(stats,m,Vector2(1,0),Vector2(-448,37),Vector2(386,54))
 	place(heavy("BELARUS",76,LIGHT,true),m,Vector2(0,.5),Vector2(57,-233),Vector2(550,96))
 	place(heavy("SPIN",124,GOLD,true),m,Vector2(0,.5),Vector2(53,-163),Vector2(500,152))
 	var play:=amber(button("Выбрать водоём",show_locations))
@@ -464,9 +468,9 @@ func show_locations() -> void:
 		tag.add_theme_stylebox_override("normal",style(Color("0b2427cf"),Color("ffffff29"),18))
 		place(tag,card,Vector2.ZERO,Vector2(18,19),Vector2(160,36))
 		place(heavy(d.name,21,LIGHT),card,Vector2(0,1),Vector2(21,-90),Vector2(340,36))
-		place(label(d.region,15,MUTED),card,Vector2(0,1),Vector2(21,-49),Vector2(340,24))
-		var arrow:=label("→",26,GOLD)
-		place(arrow,card,Vector2.ONE,Vector2(-49,-54),Vector2(40,34))
+		place(label(d.region,14,MUTED),card,Vector2(0,1),Vector2(21,-49),Vector2(340,24))
+		var arrow:=label("→",23,GOLD)
+		place(arrow,card,Vector2.ONE,Vector2(-45,-91),Vector2(40,34))
 
 func choose_peg(i:int) -> void:
 	loaded_id=i
@@ -680,25 +684,38 @@ func equip(i:int) -> void:
 	show_gear()
 
 func show_settings() -> void:
-	var v:=screen("settings","Настройки")
+	game.store_settings()
+	var page:=screen("settings","Настройки")
+	var columns:=hbox(page,22)
+	columns.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	var v:=vbox(panel(columns),14)
+	var help:=panel(columns)
+	help.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	var guide:=vbox(help,14)
+	guide.alignment=BoxContainer.ALIGNMENT_CENTER
+	guide.add_child(heavy("Управление",23,GOLD))
+	for text in ["Вытяни джойстик за круг для бега. Движение вбок у воды повторяет берег.", "Коснись воды. Дважды нажми на метку для заброса.", "Веди пальцем по кольцу. При ударе смахни вверх или нажми «Подсечь».","Шнур уходит? Подтяни фрикцион. При перегрузке ослабь и дай рыбе уйти в рывок."]:
+		var hint:=label(text,17)
+		hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+		guide.add_child(hint)
+	v.alignment=BoxContainer.ALIGNMENT_CENTER
 	v.add_child(label("Оборотов ручки за круг пальцем",21,GOLD))
 	var row:=hbox(v)
 	for value in [1.,2.5,4.]:
-		row.add_child(button("× %.1f"%value,func():game.sim.gain=value;game.sim.save();show_settings(),165,52,game.sim.gain==value))
+		row.add_child(button("× %.1f"%value,func():game.sim.gain=value;game.sim.save();show_settings(),153,52,game.sim.gain==value))
 	v.add_child(label("Качество графики",21,GOLD))
 	var graphics:=hbox(v)
 	for i in range(3):
-		graphics.add_child(button(["Экономное","Высокое","Ультра"][i],func():set_graphics(i),165,52,game.quality==i))
-	graphics.add_child(button("%d FPS"%Engine.max_fps,func():Engine.max_fps=30 if Engine.max_fps==60 else 60;show_settings(),135,52))
-	graphics.add_child(button("Звук  "+("вкл." if game.audio.sound_enabled else "выкл."),func():game.audio.toggle();show_settings(),151,52))
+		graphics.add_child(button(["Экономное","Высокое","Ультра"][i],func():set_graphics(i),153,52,game.quality==i))
+	graphics.add_child(button("%d FPS"%Engine.max_fps,func():Engine.max_fps=30 if Engine.max_fps==60 else 60;show_settings(),111,52))
+	graphics.add_child(button("Звук  "+("вкл." if game.audio.sound_enabled else "выкл."),func():game.audio.toggle();show_settings(),136,52))
 	v.add_child(label("Погода и освещение",21,GOLD))
 	var sky:=hbox(v)
 	for i in range(3):
-		sky.add_child(button(["Ясно","Облачно","Туман"][i],func():set_sky(i),165,52,game.sim.weather==i))
+		sky.add_child(button(["Ясно","Облачно","Туман"][i],func():set_sky(i),153,52,game.sim.weather==i))
 	var light:=hbox(v)
 	for t in [-1.,7.,13.,18.5]:
-		light.add_child(button("По месту" if t<0 else "%02d:%02d"%[int(t),int(fmod(t,1.)*60)],func():game.hour=t;set_sky(game.sim.weather),165,52,game.hour==t))
-	v.add_child(label("Проведи по воде для обзора. Коснись для прицеливания. Крути катушку по окружности.\nДважды нажми на метку для заброса. При ударе жми «Подсечь» или резко смахни вверх.",18,MUTED))
+		light.add_child(button("По месту" if t<0 else "%02d:%02d"%[int(t),int(fmod(t,1.)*60)],func():game.hour=t;set_sky(game.sim.weather),153,52,game.hour==t))
 
 func set_graphics(i:int) -> void:
 	game.quality=i
@@ -714,16 +731,41 @@ func set_sky(i:int) -> void:
 
 func show_journal() -> void:
 	var v:=screen("journal","Дневник уловов")
-	v.add_child(label("Уловов   %d     /     Рекорд   %.2f кг"%[game.sim.total,game.sim.best],22,GOLD))
+	var order:=hbox(v,14)
+	var summary:=label("Уловов   %d     /     Рекорд   %.2f кг"%[game.sim.total,game.sim.best],22,GOLD)
+	summary.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	order.add_child(summary)
+	order.add_child(button("Сначала новые",func():heavy_first=false;show_journal(),194,52,not heavy_first))
+	order.add_child(button("По весу",func():heavy_first=true;show_journal(),135,52,heavy_first))
 	var scroll:=ScrollContainer.new()
 	scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	v.add_child(scroll)
 	var list:=vbox(scroll)
 	list.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	if game.sim.journal.is_empty():list.add_child(label("Здесь появятся пойманные рыбы и удачные приманки.",20,MUTED))
-	for entry in game.sim.journal:
-		var row:=panel(list)
-		row.add_child(label("%s   ·   %.2f кг      /      %s      /      %s      /      %.1f м"%[C.FISH[int(entry.fish)].name,entry.kg,C.LOCATIONS[int(entry.lake)].name,C.LURES[int(entry.lure)].name,entry.cast],19))
+	var entries:Array=game.sim.journal.duplicate()
+	if heavy_first:entries.sort_custom(func(a,b):return a.kg>b.kg)
+	for entry in entries:
+		var row:=hbox(panel(list),23)
+		var art:=TextureRect.new()
+		art.texture=photo(int(entry.lake))
+		art.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+		art.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		art.custom_minimum_size=Vector2(124,76)
+		row.add_child(art)
+		var fish:=vbox(row,5)
+		fish.alignment=BoxContainer.ALIGNMENT_CENTER
+		fish.custom_minimum_size.x=197
+		fish.add_child(heavy("%s    %.2f кг"%[C.FISH[int(entry.fish)].name,entry.kg],20,LIGHT))
+		fish.add_child(label(C.LURES[int(entry.lure)].name,16,MUTED))
+		var spot:=vbox(row,5)
+		spot.alignment=BoxContainer.ALIGNMENT_CENTER
+		spot.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		spot.add_child(label(C.LOCATIONS[int(entry.lake)].name,19))
+		var where:String=Geo.NAMES[int(entry.lake)][int(entry.spot)]+"   ·   " if entry.has("spot") else ""
+		spot.add_child(label(where+"Заброс %.1f м"%entry.cast,16,MUTED))
+		if entry.has("time"):
+			row.add_child(label("Борьба   %.1f с     /     Отдано   %.1f м"%[entry.time,entry.paid_out],17,GOLD))
 
 func show_catch() -> void:
 	var s=game.sim
@@ -736,6 +778,7 @@ func show_catch() -> void:
 	v.add_child(label(C.FISH[s.fish_id].latin,18,MUTED))
 	v.add_child(label("%.2f кг"%s.fish_weight,44,GOLD))
 	v.add_child(label(C.LURES[s.lure].name+"   /   %.1f м"%s.last_cast,18))
+	v.add_child(label("Борьба   %.1f с   ·   Отдано   %.1f м"%[s.elapsed,s.slipped],16,MUTED))
 	v.add_child(amber(button("Отпустить",func():game.release(),0,62)))
 
 func enter(id:int,peg:int) -> void:

@@ -36,6 +36,7 @@ void fragment(){
 	float contact=.91+.09*coarse;
 	if(region==3){soil=mix(soil,vec3(.75,.655,.46),.46);blend*=smoothstep(.32,.68,w.y);}
 	if(region==2){soil=mix(soil,vec3(.63,.47,.29),.23);turf*=vec3(1.1,1.,.77);}
+	if(region==1 || region==4){turf*=vec3(.47,.53,.44);}
 	ALBEDO=mix(soil*vec3(.87,.91,.94),turf,blend)*(.87+coarse*.22)*(1.-wet*.35)*mix(.70,1.,arm.r)*contact;
 	ROUGHNESS=mix(max(.38,arm.g),.3,wet);
 	SPECULAR=.19+wet*.27;

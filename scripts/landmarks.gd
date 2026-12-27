@@ -110,15 +110,15 @@ func pier(x:float,length:float) -> void:
 		beam(root,root+Vector3.FORWARD*length,.14,.18,Color("613d28"))
 
 func marina() -> void:
-	for x in [-122.,-91.,-76.,16.,133.]:pier(x,13. if x==16. else 21.)
+	for x in [-122.,-91.,-76.,10.,133.]:pier(x,17. if x==10. else 21.)
 	for j in range(22):
 		var x:=rng.randf_range(-79.,70.)
 		var z:float=bank.far_shore(x)-12.
-		var h:=rng.randf_range(5.,15.)
+		var h:=rng.randf_range(4.,11.)
 		var root:=Vector3(x,0,z)
-		beam(root,root+Vector3.UP*h,7.,8.,Color("b8ad96"))
+		beam(root,root+Vector3.UP*h,7.,8.,Color("7c7c75"))
 		for k in range(2,int(h),3):
-			beam(root+Vector3(-3.9,k,3.54),root+Vector3(3.9,k,3.54),.12,.96,Color("546975"))
+			beam(root+Vector3(-3.9,k,3.57),root+Vector3(3.9,k,3.57),.12,.96,Color("546975"))
 	for x in [-80.,-63.,-43.,-24.,-16.,31.,53.,79.,113.]:
 		var p:=Vector3(x,.25,-rng.randf_range(46.,76.))
 		beam(p-Vector3.RIGHT*2.7,p+Vector3.RIGHT*2.7,1.5,.57,Color("eae4cf"))
@@ -126,23 +126,33 @@ func marina() -> void:
 		beam(p+Vector3.LEFT*2.45,p+Vector3.UP*8.6,.027,.027,Color("dad5ca"))
 
 func snags() -> void:
-	for i in range(65):
+	for i in range(42):
 		var x:float=[-151.,-16.,23.,89.,154.][i%5]+rng.randf_range(-6.,6.)
 		var root:=Vector3(x,-.25,bank.shore(x)-rng.randf_range(4.,21.))
-		var top:=root+Vector3(rng.randf_range(-1.,1.),rng.randf_range(.63,2.9),rng.randf_range(-.7,.7))
-		beam(root,top,.16,.15,Color("574433"),true)
-		if i%3==0:
-			beam(root.lerp(top,.56),top+Vector3(-1.,.24,.14),.08,.08,Color("534638"),true)
+		var top:=root+Vector3(rng.randf_range(-1.,1.),rng.randf_range(.48,2.25),rng.randf_range(-.7,.7))
+		var bark:=Color("594839").darkened(rng.randf()*.21)
+		var knee:=root.lerp(top,.67)+Vector3(rng.randf_range(-.24,.24),0,.05)
+		var r:=rng.randf_range(.095,.21)
+		beam(root,knee,r,r,bark,true)
+		beam(knee,top,r*.61,r*.61,bark,true)
+		for j in range(i%4):
+			var twig:=knee+Vector3(rng.randf_range(-.73,.73),rng.randf_range(.16,.88),rng.randf_range(-.45,.45))
+			beam(knee,twig,r*.34,r*.34,bark,true)
+			beam(twig,twig+Vector3(.1,.2,.08),.024,.024,bark,true)
 	for x in [-116.,-33.,5.]:
 		cluster(0,x,bank.far_shore(x)-2.,17.,21.,.55)
 
 func floodplain() -> void:
 	for x in [-159.,-63.,-7.,36.,121.,178.]:
 		var z:float=bank.shore(x)
-		cluster(1,x,z+.8,7.9,10.6,.88,.94)
-		cluster(1,x,z+.8,7.9,10.6,.71,-.58)
+		cluster(1,x,z+.8,7.9,10.6,.88,.44)
+		cluster(1,x,z+.8,7.9,10.6,.71,-.33)
 		var root:=Vector3(x,0,z+.8)
-		beam(root,root+Vector3(.44,3.,0),.48,.46,Color("54422c"),true)
+		for j in range(7):
+			var joint:=root+Vector3(.14,1.1,.04)
+			var tip:=joint+Vector3(cos(j*2.4)*1.6,2.,sin(j*2.4)*1.3)
+			beam(joint,tip,.11,.14,Color("413427"),true)
+		beam(root,root+Vector3(.14,1.1,.04),.34,.32,Color("45352b"),true)
 		bank.trunks.append(Vector2(x,z+.8))
 	for x in [-51.,19.,79.,166.]:
 		var edge:float=bank.far_shore(x)
@@ -151,6 +161,12 @@ func floodplain() -> void:
 		for j in range(5):cluster(3,x+j*2.-6.,edge+4.,1.15,4.,.77,0.,.26)
 
 func beach() -> void:
+	for i in range(56):
+		var x:=rng.randf_range(4.5,13.)
+		var p:=Vector3(x,.025,bank.shore(x)-rng.randf_range(0.,3.8))
+		var r:=rng.randf_range(.09,.67)
+		var stone:=G.mat(Color("7f766c").darkened(rng.randf()*.5),.67)
+		G.ball(self,Vector3(r,r*.58,r*1.38),p-Vector3.UP*.14*r,stone,10)
 	for i in range(22):
 		var x:float=-127.+i*12.7
 		var p:=Vector3(x,.04,-53.-cos(x*.042)*3.)
@@ -208,6 +224,10 @@ func backwater() -> void:
 			beam(p+Vector3(0,4.8,0),p+Vector3(3.7*side,3.55,0),5.5,.2,Color("723b28"))
 		beam(p+Vector3.UP,p+Vector3.UP*3.6,4.4,6.1,Color("8b613d"))
 		beam(p+Vector3.LEFT*2.8+Vector3(0,2.5,2.24),p+Vector3.RIGHT*2.8+Vector3(0,2.5,2.24),.15,.88,Color("24383a"))
+		for k in range(7):
+			var start:=p+Vector3(k*.91-2.75,2.,2.34)
+			beam(start,start+Vector3.UP,.085,.11,Color("aa9067"))
+		beam(p+Vector3(-2,3.8,0),p+Vector3(-2,5.3,0),.43,.47,Color("6a4732"))
 	for i in range(175):
 		var x:=rng.randf_range(-198.,198.)
 		if bank.opening(x):continue

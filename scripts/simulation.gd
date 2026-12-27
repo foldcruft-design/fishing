@@ -61,6 +61,7 @@ const Geo=preload("res://scripts/geography.gd")
 var payout:=0.
 var slipped:=0.
 var peak:=0.
+var spool_empty:=false
 var burst:=0.
 var next_run:=0.
 var running:=0.
@@ -235,6 +236,7 @@ func choose_fish() -> void:
 
 func reset() -> void:
 	payout=0.
+	spool_empty=false
 	burst=0.
 	running=0.
 	slipped=0.
@@ -307,13 +309,15 @@ func step(dt:float) -> void:
 		distance=minf(capacity,distance+outflow-intake)
 		payout=maxf(0.,distance-old)/dt
 		slipped+=payout*dt
-		if distance>=capacity and slipping>.1:tension=maxf(tension,1.06)
+		spool_empty=distance>=capacity-.001 and slipping>.1
+		if spool_empty:tension=maxf(tension,1.06)
 		var exertion:=(.015+minf(2.4,speed)*.011+burst*.035+tension*.022)/(.83+mass*.38)
 		fatigue=maxf(.065,fatigue-dt*exertion)
 		overload=maxf(0.,overload+dt*(1. if tension>.94+(1.-float(C.RODS[rod].flex))*.15 else -1.65))
 		slack=maxf(0.,slack+dt*(1. if speed<.08 and tension<.26 and payout<.04 else -2.))
 		if overload>.72 or slack>5.:
 			var reason:="Обрыв на рывке. Ослабь фрикцион." if overload>.72 else "Рыба сошла на слабине."
+			if spool_empty:reason="Кончился запас шнура. Раньше затягивай фрикцион."
 			reset()
 			notice.emit(reason)
 			return
@@ -325,7 +329,7 @@ func step(dt:float) -> void:
 			state=State.LANDED
 			total+=1
 			best=maxf(best,fish_weight)
-			journal.push_front({"fish":fish_id,"kg":fish_weight,"lake":location,"lure":lure,"cast":last_cast})
+			journal.push_front({"fish":fish_id,"kg":fish_weight,"lake":location,"lure":lure,"cast":last_cast,"spot":last_peg,"paid_out":slipped,"time":elapsed,"peak":peak})
 			if journal.size()>100:journal.pop_back()
 			landed.emit()
 			return

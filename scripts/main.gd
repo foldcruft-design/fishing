@@ -40,6 +40,7 @@ func _ready() -> void:
 	sim.restore()
 	audio=Audio.new()
 	add_child(audio)
+	load_settings()
 	sim.notice.connect(tell)
 	sim.splash.connect(func(p):world.ripple(p);audio.play_fx("splash"))
 	sim.bite.connect(func():audio.play_fx("bite"))
@@ -80,7 +81,7 @@ func relocate(peg:int) -> void:
 	sim.last_peg=peg
 	sim.save()
 	world.walk_to(Vector2(x,world.shore(x)+1.2))
-	yaw=[.08,.24,.31,-.23,-.52,-.18][sim.location] if peg==1 else atan2(world.shore(x+.5)-world.shore(x-.5),1.)*.56
+	yaw=[-.34,.28,.21,-.37,-.52,-.06][sim.location] if peg==1 else atan2(world.shore(x+.5)-world.shore(x-.5),1.)*.56
 	pitch=-.104
 	world.bob=0.
 	motion=Vector2.ZERO
@@ -193,7 +194,12 @@ func _physics_process(dt:float) -> void:
 		motion=motion.lerp(dir*pace,1.-exp(-dt*13.))
 		if motion.length()>.025:
 			selected=false
-			world.walk_to(world.foot+motion*dt)
+			var step:Vector2=motion*dt
+			# Strafe along the waterline when facing open water; diagonal input still leaves the bank.
+			var steer:Vector2=keys+ui.stick.axis
+			if absf(steer.y)<.13 and absf(steer.x)>.35 and absf(yaw)<.85 and world.foot.y-world.shore(world.foot.x)<3.6:
+				step.y=world.shore(world.foot.x+step.x)-world.shore(world.foot.x)
+			world.walk_to(world.foot+step)
 			sim.last_peg=Geo.nearest(world.foot.x)
 			stride+=dt*minf(4.,motion.length())*4.7
 		world.bob=sin(stride)*minf(4.,motion.length())*.007
@@ -293,3 +299,23 @@ func _notification(what:int) -> void:
 	if what==NOTIFICATION_APPLICATION_PAUSED or what==NOTIFICATION_WM_CLOSE_REQUEST:
 		sim.save()
 		if session and ui.current_modal=="":ui.show_pause()
+
+func load_settings() -> void:
+	if not sim.persistence:return
+	var cfg:=ConfigFile.new()
+	if cfg.load("user://preferences.cfg")!=OK:return
+	quality=clampi(int(cfg.get_value("game","quality",1)),0,2)
+	hour=clampf(float(cfg.get_value("game","hour",-1.)),-1.,19.)
+	sim.weather=clampi(int(cfg.get_value("game","weather",0)),0,2)
+	Engine.max_fps=30 if cfg.get_value("game","fps",60)==30 else 60
+	if not cfg.get_value("game","sound",true):audio.toggle()
+
+func store_settings() -> void:
+	if not sim.persistence:return
+	var cfg:=ConfigFile.new()
+	cfg.set_value("game","quality",quality)
+	cfg.set_value("game","weather",sim.weather)
+	cfg.set_value("game","hour",hour)
+	cfg.set_value("game","fps",Engine.max_fps)
+	cfg.set_value("game","sound",audio.sound_enabled)
+	cfg.save("user://preferences.cfg")

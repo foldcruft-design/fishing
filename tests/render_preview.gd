@@ -31,6 +31,16 @@ func run() -> void:
 	await shot("07-map")
 	game.ui.choose_peg(4)
 	await shot("16-shore")
+	game.ui.show_settings()
+	await shot("19-settings")
+	game.sim.journal=[{"lake":4,"spot":1,"fish":3,"lure":0,"cast":17.4,"time":15.8,"paid_out":3.4,"kg":.94}]
+	game.sim.total=1
+	game.sim.best=.94
+	game.ui.show_journal()
+	await shot("20-journal")
+	game.sim.journal=[]
+	game.sim.total=0
+	game.sim.best=0.
 	game.sim.rod=5
 	game.sim.reel=4
 	game.ui.tab=0

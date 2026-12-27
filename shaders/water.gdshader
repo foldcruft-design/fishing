@@ -54,6 +54,9 @@ void fragment(){
 	if(region==5){deep*=vec3(.61,.76,.55);}
 	if(region==4){deep+=vec3(.13)*smoothstep(.76,.97,n(p*vec2(.7,12.)))*smoothstep(1.,4.,shore_d);}
 	vec3 base=mix(shallow,deep,near_depth);
+	float wash=shore_d+n(w.xz*4.)*.15+.039*sin(TIME*2.+w.x*5.);
+	base*=.59+.41*smoothstep(0.,.75,wash);
+	base+=vec3(.09,.085,.07)*(1.-smoothstep(.0,.11,abs(wash-.19)))*n(w.xz*18.);
 	float glitter=pow(max(dot(refl,normalize(sun_direction)),0.0),135.0);
 	vec3 col=mix(base,sky_ref,fres*.74+(region==3?.045:.134))+vec3(0.88,0.77,0.53)*glitter*.45;
 	col+=vec3(0.18,0.22,0.17)*max(ring,0.0)*0.15;

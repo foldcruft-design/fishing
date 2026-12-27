@@ -33,8 +33,6 @@ var time_update := 0.0
 var plant_mats: Array[ShaderMaterial] = []
 var splashes: Array[Dictionary] = []
 var texture_tree: Texture2D
-var grass_batch:MultiMeshInstance3D
-var reeds_batch:MultiMeshInstance3D
 
 const Geo=preload("res://scripts/geography.gd")
 var region:=0
@@ -60,7 +58,7 @@ func height_at(x:float,z:float) -> float:
 		if region==4:hill+=smoothstep(.2,12.,h)*2.1
 		if region==3:hill+=smoothstep(.2,31.,h)*4.6
 	var small:=(sin(x*2.35+z*1.74)*.029+sin(x*.8-z*1.06)*.037)*smoothstep(.5,2.,h)
-	return .09+scale_h*(.72*(1.-exp(-h*.41))+rough*smoothstep(2.,10.,h)+hill)+small
+	return .022+scale_h*(.72*(1.-exp(-h*.41))+rough*smoothstep(2.,10.,h)+hill)+small
 
 func setup(l:Dictionary) -> void:
 	location=l
@@ -224,8 +222,8 @@ func vegetation() -> void:
 		var far := i < int(location.trees)*2.55
 		var x := rng.randf_range(-450,450) if far else rng.randf_range(-235,235)
 		var z := far_shore(x)-rng.randf_range(1.3,36.0) if far else shore(x)+rng.randf_range(27,65)
-		if far and region==2 and sin(x*.047)<.56:continue
-		if far and region==0 and absf(x)<85.:continue
+		if far and region==2 and sin(x*.047)<.56 and i%18!=0:continue
+		if far and region==0 and absf(x)<85. and i%6!=0:continue
 		if far and region==5 and sin(x*.096)<-.52:continue
 		var y:=height_at(x,z)
 		if far and i%3==0:
@@ -251,10 +249,10 @@ func vegetation() -> void:
 	for i in range(575):
 		var x:=rng.randf_range(-210,210)
 		if opening(x):continue
-		var z:=shore(x)+rng.randf_range(-0.35,1.5)
+		var z:=shore(x)+rng.randf_range(-0.02,1.5)
 		var h:=rng.randf_range(0.8,1.95)
 		var b:=Basis(Vector3.UP,rng.randf_range(-0.5,0.5)).scaled(Vector3(h*0.90,h,1))
-		types[3].append(Transform3D(b,Vector3(x,height_at(x,z)+h*0.47,z)))
+		types[3].append(Transform3D(b,Vector3(x,height_at(x,z)+h*0.37,z)))
 		colors[3].append(Color.WHITE.darkened(rng.randf_range(0.0,0.20)))
 	if texture_tree:
 		var quad:=QuadMesh.new()
@@ -545,10 +543,15 @@ func details() -> void:
 		for j in range(3):
 			var boat:=Node3D.new()
 			add_child(boat)
-			boat.position=Vector3([-38.,14.,55.][j],.08,-float(location.bank)*(.55+.1*j))
-			var sail:=G.mat(Color(.93,.88,.74),.81)
+			boat.position=Vector3([-38.,3.,59.][j],.08,-float(location.bank)*([.48,.29,.80][j]))
+			var sail:=G.mat(Color("eee8dc") if j!=1 else Color("f5e9d7"),.81)
 			G.ball(boat,Vector3(4.,.62,1.15),Vector3.ZERO,G.mat(Color(.25,.32,.37)),20)
 			G.tube(boat,Vector3.ZERO,Vector3.UP*5.,.04,sail)
+			G.ball(boat,Vector3(1.7,.58,1.),Vector3(0,.27,0),sail,24)
+			G.tube(boat,Vector3(0,4.7,.02),Vector3(-1.78,.22,.02),.013,sail)
+			if j==1:
+				boat.scale=Vector3.ONE*1.52
+				boat.rotation.y=-.3
 			var st:=SurfaceTool.new()
 			st.begin(Mesh.PRIMITIVE_TRIANGLES)
 			for p:Vector3 in [Vector3(.05,.5,0),Vector3(2,.5,.18),Vector3(.05,4.95,0),Vector3(-.06,.5,0),Vector3(-.06,4.1,0),Vector3(-1.4,.48,.12)]:st.add_vertex(p)
