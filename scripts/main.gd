@@ -29,6 +29,7 @@ var last_state:=-1
 var toast_until:=0.
 var camera_drag:=false
 var hour:=-1.
+var previous_target:=Vector3.INF
 var marker_tap:=-10.
 var pressed_at:=0.
 var swiped:=false
@@ -51,6 +52,7 @@ func _ready() -> void:
 
 func start_session(id:int,peg:=1) -> void:
 	session=false
+	previous_target=Vector3.INF
 	if is_instance_valid(world):
 		remove_child(world)
 		world.queue_free()
@@ -170,9 +172,25 @@ func pick(p:Vector2) -> bool:
 	ui.sync()
 	return true
 
+func can_retarget() -> bool:
+	return previous_target.is_finite() and previous_target.distance_to(edge())<=sim.limit() and previous_target.distance_to(edge())>=2. and world.foot.y-world.shore(world.foot.x)<3.8
+
+func retarget() -> void:
+	if not can_retarget() or sim.state!=sim.State.READY:return
+	if not world.clear_cast(edge(),previous_target):
+		tell("На пути препятствие. Сместись вдоль берега.")
+		return
+	var offset:Vector3=previous_target-world.camera.global_position
+	yaw=atan2(-offset.x,-offset.z)
+	pitch=clampf(atan2(offset.y,Vector2(offset.x,offset.z).length())+.09,-.87,.45)
+	world.move_camera(yaw,pitch,0.)
+	pick(world.camera.unproject_position(previous_target))
+
 func cast() -> void:
 	if not selected or sim.state!=sim.State.READY:return
 	if sim.cast(gear.tip,aim,edge()):
+		previous_target=aim
+		sim.from_pier=world.on_deck()
 		selected=false
 		motion=Vector2.ZERO
 		ui.stick.clear()
@@ -248,8 +266,15 @@ func visual(dt:float) -> void:
 		bend+=cos(sim.elapsed*24.)*.2*exp(-sim.elapsed*5.)
 	elif sim.active():
 		a+=.125+sim.jerk*.42+(.26+sim.burst*.075 if sim.state==sim.State.FIGHT else 0.)
-		var d:Vector3=sim.position-world.camera.global_position
-		y=lerp_angle(y,atan2(-d.x,-d.z),.43)
+		if sim.state==sim.State.FIGHT:
+			a+=.125*maxf(0.,bend-1.)
+			a+=sim.shake*.036
+			y-=sim.brace*.44
+	gear.tracking=sim.active()
+	gear.load_target=sim.position
+	gear.clutch_setting=sim.drag
+	gear.bail_open=1. if sim.state in [sim.State.SWING,sim.State.FLIGHT] else 0.
+	gear.hands.watch_time(sim.elapsed if sim.state==sim.State.FIGHT else sim.play_time)
 	gear.animate(world.camera,dt,bend,a,y,sim.turns,1. if sim.active() else 0.,world.bob*.36)
 	gear.spool.rotation.z=-TAU*sim.payout_turns()
 	var attached:=sim.state in [sim.State.READY,sim.State.SWING]
@@ -262,8 +287,8 @@ func visual(dt:float) -> void:
 		if sim.distance<5. and not is_instance_valid(gear.fish):gear.show_fish(sim.fish_id,sim.fish_weight)
 		if is_instance_valid(gear.fish):
 			gear.fish.position=p+Vector3.UP*.1
-			gear.fish.rotation.y=yaw+sin(clock*3.)*.8
-			gear.fish.animate(clock*10.,sim.fatigue*.12)
+			gear.fish.rotation.y=sim.swim_yaw+sin(clock*3.)*.12
+			gear.fish.animate(clock*(9.+sim.burst*6.),(.08+.17*sim.burst)*sim.fatigue)
 		if world.ripple_time>1.2: world.ripple(Vector3(p.x,.03,p.z))
 	elif is_instance_valid(gear.fish):gear.hide_fish()
 	elif sim.active() and sim.depth<.06 and sim.speed>.1 and world.ripple_time>.85:world.ripple(Vector3(p.x,.03,p.z))
@@ -298,7 +323,12 @@ func _unhandled_input(e:InputEvent) -> void:
 		if swiped:return
 		travel+=e.relative.length()
 		var delta:Vector2=e.position-press
-		if sim.active() and -delta.y>58. and absf(delta.x)<-delta.y*.68 and clock-pressed_at<.32:
+		if sim.state==sim.State.FIGHT and absf(delta.x)>82. and absf(delta.y)<absf(delta.x)*.51 and clock-pressed_at<.29:
+			swiped=true
+			yaw=press_yaw
+			pitch=press_pitch
+			sim.lean(delta.x)
+		elif sim.active() and -delta.y>58. and absf(delta.x)<-delta.y*.68 and clock-pressed_at<.32:
 			swiped=true
 			yaw=press_yaw
 			pitch=press_pitch

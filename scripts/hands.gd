@@ -13,10 +13,14 @@ var cuff:ShaderMaterial
 var grip_amount:=0.0
 var reel_amount:=0.0
 var catch_mode:=false
+const RIGHT_WRIST:=Vector3(.064,-.021,.08)
+const LEFT_WRIST:=Vector3(-.06,-.027,.078)
+var watch:Label3D
+var watch_sec:=-1
 
 func setup() -> void:
-	sleeve=G.gear_mat(4,Color(0.13,0.19,0.18),0.92)
-	cuff=G.gear_mat(4,Color(0.06,0.08,0.08),0.76)
+	sleeve=G.gear_mat(4,Color("364550"),0.92)
+	cuff=G.gear_mat(4,Color("192127"),0.76)
 	right=Node3D.new()
 	left=Node3D.new()
 	add_child(right)
@@ -57,26 +61,56 @@ func make_hand(parent:Node3D,pose_name:String,side:int) -> Node3D:
 		G.mesh(root,mesh,material)
 	else:
 		push_error("Missing mesh. Run python tools/gloves.py")
-	var p:=Vector3(0.032,-0.033,0.101) if pose_name=="cup" else Vector3(0.043,-0.023,0.101)
-	G.path(root,[p-Vector3(0,0,.009),p,p+Vector3(0,0,.024),p+Vector3(0,0,.05)],[Vector2(.039,.032),Vector2(.041,.033),Vector2(.040,.034),Vector2(.042,.036)],cuff,32)
-	# A closed elastic cuff bridges the rotating sleeve at all wrist angles.
-	G.ball(root,Vector3(.087,.077,.081),p+Vector3(0,0,.033),cuff,32)
-	for z in [0.002,0.019,0.023]:
-		var band:=G.ring(root,p+Vector3(0,0,z),.041,.0015,sleeve)
-		band.rotation.x=PI/2
-		band.scale.z=.82
-	root.scale.x=side
+	material.set_shader_parameter("pinch",pose_name=="crank")
+	if pose_name=="cup":
+		root.scale.x=side
 	return root
 
+func watch_time(seconds:float) -> void:
+	if not watch or watch_sec==int(seconds):return
+	watch_sec=int(seconds)
+	watch.text="%02d:%02d"%[(watch_sec/60)%100,watch_sec%60]
+
+func wrist_trim(arm:MeshInstance3D,with_watch:bool) -> void:
+	var rim:=G.gear_mat(3,Color("798588"),.39,.39)
+	var strap:=G.gear_mat(2,Color("172127"),.73,.05)
+	G.path(arm,[Vector3(0,0,-.025),Vector3(0,0,-.017),Vector3(0,0,.012),Vector3(0,0,.049)],[.024,.033,.036,.038],cuff,32)
+	for z in [-.013,.003,.039]:
+		var band:=G.ring(arm,Vector3(0,0,z),.033 if z<0 else (.036 if z<.01 else .039),.0014,strap)
+		band.rotation.x=PI*.5
+	if not with_watch:return
+	G.tube(arm,Vector3(0,0,.008),Vector3(0,0,.034),.0375,strap,.039,32)
+	var case:=Node3D.new()
+	arm.add_child(case)
+	case.position=Vector3(0,.035,.021)
+	case.rotation.z=-.20
+	G.tube(case,Vector3.ZERO,Vector3.UP*.009,.022,strap,.023,40)
+	G.tube(case,Vector3.UP*.009,Vector3.UP*.011,.022,rim,.021,40)
+	G.tube(case,Vector3.UP*.011,Vector3.UP*.012,.019,G.mat(Color("0a1417")),.019,40)
+	for side in [-1,1]:
+		G.tube(case,Vector3(side*.02,.005,0),Vector3(side*.024,.005,0),.0025,rim)
+	watch=Label3D.new()
+	case.add_child(watch)
+	watch.rotation.x=-PI*.5
+	watch.position=Vector3(0,.013,0)
+	watch.font_size=42
+	watch.pixel_size=.00021
+	watch.outline_size=0
+	watch.modulate=Color("cee9c3")
+	watch_time(0.)
+
 func make_arm() -> MeshInstance3D:
-	var pts:=[Vector3(0,0,-.013),Vector3(0,0,-.009)]
-	var radii:=[.001,.031]
-	for i in range(40):
-		var t:=i/39.0
-		pts.append(Vector3(0,0,t*.70))
-		var r:=.04+.037*sqrt(t)+.0035*sin(t*78.)*exp(-t*3.)
+	var pts:=[]
+	var radii:=[]
+	for i in range(60):
+		var t:=i/59.
+		pts.append(Vector3(0,0,.031+t*.62))
+		var fold:=sin(t*91.+sin(t*46.)*1.6)*.004+sin(t*147.)*.002
+		var r:=.035+.021*smoothstep(.0,.06,t)+.028*sqrt(t)+fold*exp(-t*3.)
 		radii.append(Vector2(r,r*.92))
-	return G.path(self,pts,radii,sleeve,28)
+	var arm:=G.path(self,pts,radii,sleeve,40)
+	wrist_trim(arm,right_arm!=null)
+	return arm
 
 func place_arm(node:MeshInstance3D,wrist:Vector3,elbow:Vector3) -> void:
 	var direction:=elbow-wrist
@@ -84,7 +118,7 @@ func place_arm(node:MeshInstance3D,wrist:Vector3,elbow:Vector3) -> void:
 	var x:=Vector3.UP.cross(z).normalized()
 	if x.length()<0.1:x=Vector3.RIGHT
 	var y:=z.cross(x).normalized()
-	node.global_transform=Transform3D(Basis(x,y,z*direction.length()/0.70),wrist)
+	node.global_transform=Transform3D(Basis(x,y,z),wrist)
 
 func pose(cam:Camera3D,grip:Transform3D,reel_knob:Vector3,active:float,reel_active:float,dt:float) -> void:
 	grip_amount=lerpf(grip_amount,active,1.0-exp(-dt*12.0))
@@ -94,13 +128,14 @@ func pose(cam:Camera3D,grip:Transform3D,reel_knob:Vector3,active:float,reel_acti
 	var ct:=cam.global_transform
 	right.global_transform=grip
 	right.position=right.position.lerp(to_local(ct*Vector3(0.55,-0.53,-0.45)),(1.0-grip_amount)*0.65)
-	var l_basis:=grip.basis*Basis(Vector3.UP,0.24)
+	# Keep the pinch centred on the horizontal spindle while the crank turns.
+	var l_basis:=grip.basis*Basis(Vector3.RIGHT,-.24)
 	var left_rest:=ct*Vector3(-0.23,-0.46,-0.55)
-	var lp:=left_rest.lerp(reel_knob,reel_amount)
+	var lp:=left_rest.lerp(reel_knob,smoothstep(.05,.81,reel_amount))
 	left.global_transform=Transform3D(l_basis,lp)
 	left.visible=reel_amount>0.05
-	place_arm(right_arm,right.global_transform*Vector3(0.042,-0.025,0.13),ct*Vector3(0.72,-0.70,0.05))
-	place_arm(left_arm,left.global_transform*Vector3(-0.042,-0.025,0.13),ct*Vector3(-0.62,-0.67,0.12))
+	place_arm(right_arm,right.global_transform*RIGHT_WRIST,ct*Vector3(0.72,-0.70,0.05))
+	place_arm(left_arm,left.global_transform*LEFT_WRIST,ct*Vector3(-0.62,-0.67,0.12))
 	left_arm.visible=left.visible
 
 func show_catch(cam:Camera3D,fish:Node3D,L:float) -> void:

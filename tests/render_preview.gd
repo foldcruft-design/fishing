@@ -40,6 +40,10 @@ func run() -> void:
 	game.sim.best=.94
 	game.ui.show_journal()
 	await shot("20-journal")
+	game.sim.trophies["3"]=game.sim.journal[0]
+	game.sim.trophies["1"]={"lake":6,"spot":1,"fish":1,"lure":10,"kg":1.1,"time":72.4,"runs":14,"paid_out":11.}
+	game.ui.show_trophies()
+	await shot("25-trophies")
 	game.sim.journal=[]
 	game.sim.total=0
 	game.sim.best=0.
@@ -93,6 +97,16 @@ func run() -> void:
 	for i in range(13):game.visual(.045)
 	game.ui.sync()
 	await shot("17-run")
+	game.sim.position=game.edge()+Vector3(2.62,-.52,-5.7)
+	game.sim.distance=6.27
+	game.sim.turns=1.62
+	game.toast_until=0.
+	for j in range(18):game.visual(.033)
+	game.ui.sync()
+	await shot("26-side")
+	game.sim.turns=2.06
+	for j in range(10):game.visual(.033)
+	await shot("27-knob")
 	game.set_physics_process(true)
 	for i in range(6):
 		game.sim.state=game.sim.State.LANDED
@@ -111,6 +125,13 @@ func run() -> void:
 		game.ui.hud.visible=true
 		game.gear.visible=true
 		if i==4:await shot("06-river")
+		if i==7:
+			game.world.walk_to(Vector2(-14.,game.world.shore(-14.)+.8))
+			game.yaw=0.
+			game.pitch=.04
+			game.world.move_camera(game.yaw,game.pitch,0.)
+			game.ui.sync()
+			await shot("28-vitebsk")
 		if i==6:
 			game.to_pier()
 			for step in range(24):game.world.walk_to(game.world.foot+Vector2.DOWN*.25)

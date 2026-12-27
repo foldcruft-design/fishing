@@ -31,6 +31,8 @@ var orbit:=0.
 var zoom:=1.
 var preview_scale:=1.
 var gear_button:Button
+var profile:Control
+var repeat_button:Button
 var readout:Control
 var line_info:Label
 var tension:ProgressBar
@@ -178,6 +180,11 @@ func build_hud() -> void:
 	col.add_child(zone)
 	status=label("",16,GOLD)
 	col.add_child(status)
+	profile=preload("res://scripts/profile.gd").new()
+	place(profile,hud,Vector2.ZERO,Vector2(24,112),Vector2(291,92))
+	profile.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	repeat_button=button("Прошлая точка",func():game.retarget())
+	place(repeat_button,hud,Vector2.ONE,Vector2(-223,-159),Vector2(193,56))
 	gear_button=button("Снасти",show_gear)
 	place(gear_button,hud,Vector2(1,0),Vector2(-293,22),Vector2(136,56))
 	place(button("Меню",show_pause),hud,Vector2(1,0),Vector2(-146,22),Vector2(122,56))
@@ -246,6 +253,7 @@ func marker_tick() -> void:
 	marker.visible=game.selected or s.active() or s.state in [s.State.SWING,s.State.FLIGHT]
 	if not marker.visible:return
 	var p:Vector3=game.aim if not s.active() else Vector3(s.position.x,.035,s.position.z)
+	if s.active():p=game.gear.line_entry
 	var cam:Camera3D=game.world.camera
 	if cam.is_position_behind(p):
 		marker.visible=false
@@ -266,6 +274,10 @@ func sync() -> void:
 	if game.motion.length()>4.2:status.text="Бег   ·   "+status.text
 	if s.active():status.text=["","","","Проводка","Удар!","Вываживание"][s.state]+"   ·   "+C.REELS[s.reel].size
 	if s.state==s.State.FIGHT:status.text="Борьба  %02d:%02d    ·    Изгиб  %d°"%[int(s.elapsed/60.),int(s.elapsed)%60,roundi(rad_to_deg(s.rod_bend()))]
+	repeat_button.visible=ready and not game.selected and game.can_retarget()
+	profile.visible=game.selected or s.state in [s.State.RETRIEVE,s.State.FIGHT]
+	if profile.visible:
+		profile.refresh(s,game.edge() if game.selected else s.anchor,game.aim if game.selected else s.mark,game.selected,C.LURES[s.lure].speed)
 	stick.visible=ready
 	gear_button.visible=ready
 	peg_picker.visible=ready
@@ -390,7 +402,7 @@ func show_home() -> void:
 	fade(m,Color("08171900"),Color("051717a0"),true)
 	symbol(m,11,Vector2(62,41),36,GOLD)
 	place(label("Б Е Л А Р У С Ь    /    С П И Н Н И Н Г",15,LIGHT),m,Vector2.ZERO,Vector2(112,42),Vector2(380,32))
-	var stats:=button("Уловы   %d      ·      Рекорд   %.2f кг"%[game.sim.total,game.sim.best],show_journal)
+	var stats:=button("Уловы   %d      ·      Рекорд   %.2f кг"%[game.sim.total,game.sim.best],show_trophies)
 	stats.icon=icon(8)
 	place(stats,m,Vector2(1,0),Vector2(-448,37),Vector2(386,54))
 	place(heavy("BELARUS",76,LIGHT,true),m,Vector2(0,.5),Vector2(57,-233),Vector2(550,96))
@@ -759,7 +771,7 @@ func show_settings() -> void:
 	var guide:=vbox(help,14)
 	guide.alignment=BoxContainer.ALIGNMENT_CENTER
 	guide.add_child(heavy("Управление",23,GOLD))
-	for text in ["Вытяни джойстик за круг для бега. Движение вбок у воды повторяет берег.", "Коснись воды. Дважды нажми на метку для заброса.", "Веди пальцем по кольцу. При ударе смахни вверх или нажми «Подсечь».","Шнур уходит? Подтяни фрикцион. При перегрузке ослабь и дай рыбе уйти в рывок."]:
+	for text in ["Быстрый свайп против рывка сдерживает уход рыбы. В паузе подними удилище и подмотай.", "Вытяни джойстик за круг для бега. Движение вбок у воды повторяет берег.", "Коснись воды. Дважды нажми на метку для заброса.", "Веди пальцем по кольцу. При ударе смахни вверх или нажми «Подсечь».","Шнур уходит? Подтяни фрикцион. При перегрузке ослабь и дай рыбе уйти в рывок."]:
 		var hint:=label(text,17)
 		hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 		guide.add_child(hint)
@@ -794,12 +806,65 @@ func set_sky(i:int) -> void:
 		game.world.update_weather(i)
 	show_settings()
 
+func show_trophies() -> void:
+	var s=game.sim
+	var page:=screen("trophies","Личные рекорды     /     %d из %d"%[s.trophies.size(),C.FISH.size()])
+	var grid:=GridContainer.new()
+	grid.columns=3
+	grid.add_theme_constant_override("h_separation",15)
+	grid.add_theme_constant_override("v_separation",15)
+	grid.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	page.add_child(grid)
+	for id in range(C.FISH.size()):
+		var entry:Dictionary=s.trophies.get(str(id),{})
+		var found:=not entry.is_empty()
+		var card:=button("",func():visit_record(entry))
+		card.disabled=not found or s.state!=s.State.READY
+		card.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		card.size_flags_vertical=Control.SIZE_EXPAND_FILL
+		grid.add_child(card)
+		place(heavy(C.FISH[id].name,22,LIGHT),card,Vector2.ZERO,Vector2(18,9),Vector2(154,36))
+		var weight:=label("%.2f кг"%entry.kg if found else "Не пойман",18,GOLD if found else MUTED)
+		weight.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+		place(weight,card,Vector2(1,0),Vector2(-185,12),Vector2(165,32))
+		var art:=TextureRect.new()
+		art.texture=preload("res://assets/fish.jpg")
+		art.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+		art.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		var shader:=ShaderMaterial.new()
+		shader.shader=preload("res://shaders/collection.gdshader")
+		shader.set_shader_parameter("tile",Vector2(id%2,floori(id*.5)))
+		shader.set_shader_parameter("landed",found)
+		art.material=shader
+		place(art,card,Vector2(.5,.5),Vector2(-137,-90),Vector2(274,122))
+		if found:
+			place(label(C.LOCATIONS[int(entry.lake)].name+"   ·   "+C.LURES[int(entry.lure)].name,15,MUTED),card,Vector2(0,1),Vector2(18,-102),Vector2(354,28))
+			place(label("%.1f с   /   %d рывк.   /   Отдано %.1f м"%[entry.get("time",0.),entry.get("runs",0),entry.get("paid_out",0.)],15,LIGHT),card,Vector2(0,1),Vector2(18,-74),Vector2(345,27))
+			if not card.disabled:place(label("К месту поимки    →",17,GREEN),card,Vector2(0,1),Vector2(18,-42),Vector2(328,27))
+		else:
+			var spots:=PackedStringArray()
+			for lake in C.LOCATIONS:
+				if id in lake.species:spots.append(lake.name)
+				if spots.size()==2:break
+			place(label("Где искать",15,GREEN),card,Vector2(0,1),Vector2(18,-78),Vector2(342,25))
+			place(label("   ·   ".join(spots),15,MUTED),card,Vector2(0,1),Vector2(18,-49),Vector2(348,28))
+
+func visit_record(entry:Dictionary) -> void:
+	if entry.is_empty() or game.sim.state!=game.sim.State.READY:return
+	var id:=int(entry.lake)
+	game.sim.rod=int(entry.get("rod",game.sim.rod))
+	game.sim.lure=int(entry.lure)
+	if not game.sim.fits(game.sim.lure):game.sim.rod=7 if C.LURES[game.sim.lure].mass<.4 else 4
+	if game.session and game.sim.location==id:game.gear.rebuild(game.sim.rod,game.sim.reel,game.sim.lure)
+	await enter(id,int(entry.get("spot",1)),entry.get("pier",false))
+
 func show_journal() -> void:
 	var v:=screen("journal","Дневник уловов")
 	var order:=hbox(v,14)
 	var summary:=label("Уловов   %d     /     Рекорд   %.2f кг"%[game.sim.total,game.sim.best],22,GOLD)
 	summary.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	order.add_child(summary)
+	order.add_child(button("Трофеи",show_trophies,136,52))
 	order.add_child(button("Сначала новые",func():heavy_first=false;show_journal(),194,52,not heavy_first))
 	order.add_child(button("По весу",func():heavy_first=true;show_journal(),135,52,heavy_first))
 	var scroll:=ScrollContainer.new()
@@ -836,7 +901,7 @@ func show_catch() -> void:
 	var s=game.sim
 	var m:=modal_start("catch",.035)
 	var card:=PanelContainer.new()
-	place(card,m,Vector2(1,.5),Vector2(-393,-184),Vector2(357,368))
+	place(card,m,Vector2(1,.5),Vector2(-405,-220),Vector2(369,440))
 	var v:=vbox(card,12)
 	v.alignment=BoxContainer.ALIGNMENT_CENTER
 	v.add_child(label(C.FISH[s.fish_id].name,38))
@@ -844,6 +909,8 @@ func show_catch() -> void:
 	v.add_child(label("%.2f кг"%s.fish_weight,44,GOLD))
 	v.add_child(label(C.LURES[s.lure].name+"   /   %.1f м"%s.last_cast,18))
 	v.add_child(label("Борьба   %.1f с   ·   Отдано   %.1f м"%[s.elapsed,s.slipped],16,MUTED))
+	v.add_child(label("Рывки  %d    ·    Сдержано  %d"%[s.runs,s.counters],16,MUTED))
+	if s.record:v.add_child(heavy("Личный рекорд",18,GREEN))
 	if s.earned:v.add_child(heavy("Медаль   /   "+C.QUESTS[s.location][1],17,GOLD))
 	v.add_child(amber(button("Отпустить",func():game.release(),0,62)))
 

@@ -35,6 +35,7 @@ func cluster(id:int,x:float,z:float,height:float,wide:float,shade:float,angle:=0
 	tints[id].append(Color(shade,shade,shade*.97))
 
 func build(world:Node3D) -> void:
+	walls.begin(Mesh.PRIMITIVE_TRIANGLES)
 	bank=world
 	region=world.region
 	rng.seed=bank.location.seed*343
@@ -99,6 +100,13 @@ func build(world:Node3D) -> void:
 		var quad:=QuadMesh.new()
 		quad.size=Vector2.ONE
 		G.batch(self,quad,mat,coords,shade).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if wall_count>0:
+		var facade:=G.mat(Color("ccc5ba"))
+		facade.albedo_texture=preload("res://assets/facades.jpg")
+		facade.cull_mode=BaseMaterial3D.CULL_DISABLED
+		facade.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+		walls.index()
+		G.mesh(self,walls.commit(),facade)
 	var m:=ShaderMaterial.new()
 	m.shader=preload("res://shaders/landmark.gdshader")
 	if not beams.is_empty():G.batch(self,BoxMesh.new(),m,beams,beam_tints)
@@ -140,14 +148,11 @@ func pier(x:float,length:float) -> void:
 
 func marina() -> void:
 
-	for j in range(22):
-		var x:=rng.randf_range(-79.,70.)
-		var z:float=bank.far_shore(x)-12.
-		var h:=rng.randf_range(4.,11.)
-		var root:=Vector3(x,0,z)
-		beam(root,root+Vector3.UP*h,7.,8.,Color("7c7c75"))
-		for k in range(2,int(h),3):
-			beam(root+Vector3(-3.9,k,3.57),root+Vector3(3.9,k,3.57),.12,.96,Color("546975"))
+	for j in range(-6,7):
+		var x:=float(j*14)
+		if j%4==0:continue
+		building(x,bank.far_shore(x)-4.,rng.randf_range(9.,13.),rng.randf_range(7.,11.),abs(j)%4,.65)
+		cluster(0,x+6.,bank.far_shore(x)-2.,9.2,5.6,.68,0.,.22)
 	for x in [-80.,-43.,-16.,31.,53.,79.,113.]:
 		boat(x,-rng.randf_range(42.,76.),true,rng.randf_range(-.7,.7),rng.randf_range(.84,1.3))
 	boat(12.1,bank.shore(10.)-8.,false,1.51,1.)
@@ -248,6 +253,14 @@ func backwater() -> void:
 		for k in range(7):
 			var start:=p+Vector3(k*.91-2.75,2.,2.34)
 			beam(start,start+Vector3.UP,.085,.11,Color("aa9067"))
+		for j in range(10):
+			var rail:=p+Vector3(0,1.+j*.258,2.16)
+			beam(rail-Vector3.RIGHT*2.97,rail+Vector3.RIGHT*2.97,.2,.24,Color("815039").darkened((j%3)*.07),true)
+		for side in [-1,1]:
+			var r:=p+Vector3(side*1.61,1.63,2.31)
+			beam(r,r+Vector3.UP*1.19,1.28,.19,Color("d3c3a9"))
+			beam(r+Vector3(0,.09,.13),r+Vector3(0,1.09,.13),1.07,.09,Color("25353c"))
+			beam(r+Vector3(0,.02,.22),r+Vector3(0,1.2,.22),.068,.068,Color("ddd5be"))
 		beam(p+Vector3(-2,3.8,0),p+Vector3(-2,5.3,0),.43,.47,Color("6a4732"))
 	for i in range(175):
 		var x:=rng.randf_range(-198.,198.)
@@ -265,10 +278,17 @@ func island(x:float,z:float,r:float) -> void:
 func embankment() -> void:
 	var concrete:=Color("8a8275")
 	var zinc:=Color("424f57")
-	for j in range(13):
+	for j in range(-1,13):
 		var a:=Vector3(-19.-j*4.,6.,-j*13.)
 		var b:=a+Vector3(-4.,0.,-13.)
-		beam(a,b,10.,1.1,concrete)
+		beam(a,b,10.,.79,concrete)
+		for k in range(-2,3):
+			var under:=Vector3(k*2.08,-.77,-k*.64)
+			beam(a+under,b+under,.43,.95,zinc)
+			beam(a+under-Vector3.UP*.42,b+under-Vector3.UP*.42,.63,.11,Color("272f33"))
+		for k in range(6):
+			var joint:=a.lerp(b,k/6.)-Vector3.UP*.86
+			beam(joint+Vector3(-4.75,0,1.46),joint+Vector3(4.75,0,-1.46),.23,.66,Color("505756"))
 		for edge in [-1,1]:
 			var rail:=Vector3(4.7*edge,1.5,-1.45*edge)
 			beam(a+rail,b+rail,.13,.11,zinc)
@@ -276,56 +296,37 @@ func embankment() -> void:
 				var top:=a.lerp(b,k*.1)+rail
 				beam(top-Vector3.UP,top,.072,.072,zinc)
 		if j%2==1:
-			beam(a-Vector3.UP*7.,a,3.8,7.,concrete)
-			beam(a+Vector3.UP*.4,a+Vector3.UP*6.,.13,.13,zinc)
-	for j in range(-18,18):
+			for side in [-1,1]:
+				var foot:=a+Vector3(side*2.55,-6.,-side*.78)
+				beam(foot-Vector3.UP,foot+Vector3.UP*5.,2.05,2.05,concrete,true)
+				beam(foot-Vector3.UP,foot+Vector3.UP*.61,2.46,2.46,Color("524f47"),true)
+				beam(foot+Vector3.UP*3.6,foot+Vector3.UP*4.8,2.42,2.42,concrete,true)
+				var lamp:=a+Vector3(4.6*side,.5,-1.42*side)
+				beam(lamp,lamp+Vector3.UP*5.7,.14,.14,zinc,true)
+				var head:=lamp+Vector3(-side*1.55,6.26,0)
+				beam(lamp+Vector3.UP*5.66,head,.11,.11,zinc,true)
+				beam(head,head+Vector3(-side*.91,0.,0),.46,.17,Color("ad9272"))
+			beam(a+Vector3(-4.1,-1.43,1.26),a+Vector3(4.1,-1.43,-1.26),2.6,.59,concrete)
+	for j in range(-24,24):
 		var x:=float(j*6)
 		var a:=Vector3(x,.9,bank.far_shore(x))
 		var b:=Vector3(x+6.,.9,bank.far_shore(x+6.))
-		beam(a,b,1.8,2.4,concrete)
-		var h:=rng.randf_range(6.,12.)
-		var root:=a+Vector3(0,0,-14.-2.*sin(j*3.4))
-		if j%4==0 or absf(x-19.)<14.:
-			cluster(2,x,a.z-5.,9.,10.,.57,.14,.95)
-			continue
-		var pastel:=Color(["a17057","bea779","9b8064","a59c80","9f7762"][abs(j)%5])
-		beam(root,root+Vector3.UP*h,6.,9.,pastel)
-		var peak:=root+Vector3.UP*(h+2.6)
-		for side in [-1,1]:
-			beam(peak,root+Vector3(3.21*side,h,0),9.2,.3,Color("713e31"))
-		beam(root+Vector3(1.7,h,2.),root+Vector3(1.7,h+2.3,2.),.57,.64,Color("683e34"))
-		if j%3==0:cluster(0,x+1.,a.z-3.1,8.5,6.6,.72,0.,1.1)
-		beam(root+Vector3.UP*h,root+Vector3.UP*(h+.63),6.1,9.3,Color("524941"))
-		for k in range(3,int(h),3):
-			for l in [-1,1]:
-				var w:=root+Vector3(l*1.35,k,4.52)
-				beam(w,w+Vector3.UP*1.6,1.1,.12,zinc)
-			var ledge:=root+Vector3(0,k+1.94,4.55)
-			beam(ledge-Vector3.RIGHT*3.,ledge+Vector3.RIGHT*3.,.22,.19,Color("dbbe97"))
-	var ivory:=Color("c4b599")
-	var cap:=G.mat(Color("436765"),.41,.18)
-	var base:=Vector3(19,0,-128)
-	beam(base,base+Vector3.UP*18.,25.,19.,ivory)
-	for i in range(-4,5):
-		var pier_base:=base+Vector3(i*2.7,1.,9.54)
-		beam(pier_base,pier_base+Vector3.UP*17.,.49,.62,Color("e1d5bc"))
-		for k in [4.,11.]:
-			var sill:=pier_base+Vector3(1.3,k,.04)
-			beam(sill,sill+Vector3.UP*3.5,1.18,.19,zinc)
-	for j in [-1,0,1]:
-		var tower:=base+Vector3(j*9.,16.,8. if j!=0 else -2.)
-		var h:=11. if j!=0 else 15.
-		beam(tower,tower+Vector3.UP*h,6.,6.,ivory)
-		for k in [3,8]:
-			var p:Vector3=tower+Vector3.UP*k
-			beam(p,p+Vector3.UP*.6,6.7,6.7,Color("c0ae85"))
-			beam(p+Vector3(0,-2.6,3.05),p+Vector3(0,-.4,3.05),1.6,.15,zinc)
-		var crown:=tower+Vector3.UP*h
-		G.ball(self,Vector3(7.,7.,7.),crown,cap,24)
-		beam(crown-Vector3.UP*.51,crown,6.8,6.8,Color("876e47"))
-		G.tube(self,crown+Vector3.UP*2.,crown+Vector3.UP*8.,2.5,cap,.11,20)
-		beam(crown+Vector3.UP*8.,crown+Vector3.UP*10.,.21,.21,Color("d4ac56"))
-		beam(crown+Vector3(-.72,9.,0),crown+Vector3(.72,9.,0),.21,.21,Color("d4ac56"))
+		beam(a,b,1.8,2.4,Color("705d52"))
+		beam(a+Vector3.UP*1.21,b+Vector3.UP*1.21,2.06,.22,Color("b6a28d"))
+		for k in range(8):
+			var rail:=a.lerp(b,k/8.)+Vector3(0,1.29,.87)
+			beam(rail,rail+Vector3.UP*.99,.054,.054,zinc)
+		beam(a+Vector3(0,2.26,.87),b+Vector3(0,2.26,.87),.12,.11,zinc)
+		if j%3==0:
+			var post:=a+Vector3.UP*1.22
+			beam(post,post+Vector3.UP*4.,.14,.14,zinc,true)
+			beam(post+Vector3.UP*3.88,post+Vector3.UP*4.5,.51,.51,Color("f4d395"))
+			beam(post+Vector3.UP*4.49,post+Vector3.UP*4.67,.66,.66,zinc)
+		if j%2==0 and absf(x-19.)>19. and absf(x+52.)>9.:
+			building(x,a.z-7.-rng.randf()*3.,rng.randf_range(10.2,11.9),rng.randf_range(9.2,13.2),rng.randi_range(0,3),1.91)
+		if j%2!=0:
+			cluster(2,x,a.z-3.1,rng.randf_range(4.,8.),5.6,.69,.08,1.53)
+	cathedral()
 
 func rock_boats(dt:float) -> void:
 	swell+=dt
@@ -422,3 +423,145 @@ func bake_boat(craft:Node3D) -> void:
 	paint.vertex_color_use_as_albedo=true
 	paint.cull_mode=BaseMaterial3D.CULL_DISABLED
 	G.mesh(craft,st.commit(),paint)
+
+# Townhouse shells share a wall atlas, with real returns, setback, roofs and balconies.
+var walls:=SurfaceTool.new()
+var wall_count:=0
+
+func wall(a:Vector3,b:Vector3,h:float,tile:int) -> void:
+	var uv:=Vector2(tile%2,floori(tile*.5))*.5
+	var n:=(b-a).cross(Vector3.UP).normalized()
+	for q in [Vector2.ZERO,Vector2.DOWN,Vector2.RIGHT,Vector2.RIGHT,Vector2.DOWN,Vector2.ONE]:
+		walls.set_uv(uv+Vector2(.007+.486*q.x,.493-.486*q.y))
+		walls.set_normal(n)
+		walls.add_vertex(a.lerp(b,q.x)+Vector3.UP*h*q.y)
+	wall_count+=1
+
+func building(x:float,z:float,width:float,h:float,tile:int,base:float) -> void:
+	var center:=Vector3(x,base,z)
+	var a:=center-Vector3.RIGHT*width*.5
+	var b:=center+Vector3.RIGHT*width*.5
+	var d:=Vector3.FORWARD*9.
+	wall(a,b,h,tile)
+	wall(b,b+d,h,tile)
+	wall(b+d,a+d,h,tile)
+	wall(a+d,a,h,tile)
+	var roof:Color=[Color("494f58"),Color("753e30"),Color("654037"),Color("3c5754")][tile]
+	var coping:=Color("d4c6a9")
+	var iron:=Color("36373a")
+	var crest:=center+Vector3(0,h+2.35,-4.5)
+	var cornice:=center+Vector3.UP*h
+	beam(cornice-Vector3.RIGHT*(width*.5+.2),cornice+Vector3.RIGHT*(width*.5+.2),.62,.35,coping)
+	beam(center+Vector3(0,-base-.4,-4.5),center+Vector3(0,.01,-4.5),width+.15,9.25,Color("655844"))
+	# Sloping tiled planes and stepped gables. Each plane is a wide beam running up the pitch.
+	for sign_x in [-1,1]:
+		var start:=crest+Vector3(0,-2.36,sign_x*4.86)
+		var tangent:=(crest-start).normalized()
+		var pitch:=Basis(Vector3.RIGHT,tangent,Vector3.RIGHT.cross(tangent))
+		beams.append(Transform3D(pitch.scaled_local(Vector3(width+.55,crest.distance_to(start),.24)),(start+crest)*.5))
+		beam_tints.append(roof)
+		for j in range(10):
+			var root:=cornice+Vector3(sign_x*(width*.5-.09),j*.22,-4.5)
+			beam(root,root+Vector3.UP*.23,.21,9.-.86*j,Color("b49c82"))
+		var drain:=center+Vector3(sign_x*(width*.5-.11),.15,.09)
+		beam(drain,drain+Vector3.UP*(h-.26),.125,.125,iron,true)
+		var chimney:=crest+Vector3(width*.33*sign_x,-1.,-.7)
+		beam(chimney,chimney+Vector3.UP*2.,.71,.86,Color("734236"))
+		beam(chimney+Vector3.UP*1.95,chimney+Vector3.UP*2.1,.9,1.05,iron)
+	for level in [1,2]:
+		var p:=center+Vector3(0,h*(.309 if level==1 else .641),.04)
+		beam(p-Vector3.RIGHT*width*.5,p+Vector3.RIGHT*width*.5,.17,.13,coping)
+		if level==2 and tile!=0:continue
+		p.z+=.51
+		beam(p-Vector3.RIGHT*1.48,p+Vector3.RIGHT*1.48,1.07,.21,coping)
+		for k in range(11):
+			var pin:=p+Vector3(-1.36+k*.272,0,.49)
+			beam(pin,pin+Vector3.UP*.93,.046,.046,iron)
+		beam(p+Vector3(-1.43,.93,.49),p+Vector3(1.43,.93,.49),.087,.085,iron)
+
+func dome(base:Vector3,r:float,h:float,round_top:bool) -> void:
+	var profile:=[[0.,1.02],[.055,1.06],[.09,1.],[.13,.91],[.24,.83],[.33,.79],[.42,.66],[.51,.44],[.57,.28],[.61,.26],[.65,.32],[.78,.30],[.83,.38],[.9,.26],[1.,.04]]
+	if round_top:
+		profile=[[0.,1.],[.085,1.02],[.14,.99],[.25,.95],[.34,.88],[.46,.75],[.56,.55],[.62,.28],[.68,.22],[.79,.21],[.85,.27],[.92,.17],[1.,.03]]
+	var pts:=[]
+	var rr:=[]
+	for pair in profile:
+		pts.append(base+Vector3.UP*h*pair[0])
+		rr.append(r*pair[1])
+	var oxidized:=G.mat(Color("29534e"),.57,.22)
+	oxidized.cull_mode=BaseMaterial3D.CULL_DISABLED
+	G.path(self,pts,rr,oxidized,36)
+	var brass:=Color("d4aa52")
+	for j in range(12):
+		var dir:=Vector3(cos(j*TAU/12.),0,sin(j*TAU/12.))
+		for k in range(1,pts.size()):
+			beam(pts[k-1]+dir*rr[k-1],pts[k]+dir*rr[k],.088,.088,Color("759383"))
+	for index in [1,9,11]:
+		var root:Vector3=pts[index]
+		beam(root,root+Vector3.UP*.14,rr[index]*2.05,rr[index]*2.05,brass,true)
+	var top:=base+Vector3.UP*h
+	beam(top,top+Vector3.UP*2.24,.16,.16,brass)
+	beam(top+Vector3(-.69,1.43,0),top+Vector3(.69,1.43,0),.13,.13,brass)
+
+func arch(root:Vector3,w:float,h:float) -> void:
+	var stone:=Color("e8dac0")
+	var shade:=Color("26343d")
+	beam(root,root+Vector3.UP*h,w,.21,shade)
+	for j in range(10):
+		var p:=root+Vector3.UP*(h+j*w*.05)
+		beam(p,p+Vector3.UP*w*.051,w*sqrt(1.-pow(j*.1,2.)),.21,shade)
+	for j in range(10):
+		var a:=PI*j/10.
+		var b:=PI*(j+1)/10.
+		var p:=root+Vector3(0,h,.02)
+		beam(p+Vector3(cos(a),sin(a),0)*w*.55,p+Vector3(cos(b),sin(b),0)*w*.55,.36,.23,stone)
+	beam(root+Vector3(0,0,.13),root+Vector3(0,h+.5*w,.13),.089,.09,stone)
+	beam(root+Vector3(-w*.5,h*.76,.13),root+Vector3(w*.5,h*.76,.13),.084,.083,stone)
+
+func cathedral() -> void:
+	var base:=Vector3(19,1.8,-127.)
+	var ivory:=Color("d9c9ae")
+	var highlight:=Color("f3e8ce")
+	var trim:=Color("93826f")
+	beam(base,base+Vector3.UP*15.,24.,21.,ivory)
+	for level in [1.,4.7,13.8,15.]:
+		var root:Vector3=base+Vector3.UP*level
+		beam(root,root+Vector3.UP*.48,24.8,21.8,trim)
+		beam(root+Vector3.UP*.43,root+Vector3.UP*.74,25.,22.,highlight)
+	var drum:=base+Vector3(0,15.,-4.)
+	beam(drum,drum+Vector3.UP*6.,13.,13.,ivory,true)
+	for j in range(18):
+		var a:=j*TAU/18.
+		var root:=drum+Vector3(sin(a)*6.38,1.,cos(a)*6.38)
+		beam(root,root+Vector3.UP*4.1,.72,.72,Color("3b4647"),true)
+	dome(drum+Vector3.UP*6.,7.3,12.9,true)
+	var front:=base+Vector3(0,0,10.7)
+	for j in range(-2,3):
+		arch(front+Vector3(j*2.35,6.1,.03),1.16,4.36)
+		arch(front+Vector3(j*2.35,0,.03),1.55,3.2)
+	for j in range(6):
+		var p:=front+Vector3((j-2.5)*2.35,4.8,.26)
+		beam(p,p+Vector3.UP*9.,.52,.52,highlight,true)
+		beam(p+Vector3.UP*8.6,p+Vector3.UP*9.15,.83,.83,trim)
+	for j in range(18):
+		var point:=front+Vector3(0,15.5+j*.23,.1)
+		beam(point,point+Vector3.UP*.24,13.-.7*j,.86,ivory)
+	for side in [-1,1]:
+		var tower:=base+Vector3(9.*side,0,8.5)
+		for tier in range(3):
+			var r:=3.37-tier*.35
+			var h:=15. if tier==0 else 5.2
+			var start:Vector3=tower+Vector3.UP*([0.,15.,20.2][tier])
+			beam(start,start+Vector3.UP*h,r*2.,r*2.,ivory)
+			for k in [-1,1]:
+				var pil:=start+Vector3(k*(r-.41),0,r+.12)
+				beam(pil,pil+Vector3.UP*h,.54,.46,highlight)
+			var top:=start+Vector3.UP*h
+			beam(top-Vector3.UP*.55,top,r*2.+.72,r*2.+.72,trim)
+			beam(top-Vector3.UP*.32,top+Vector3.UP*.11,r*2.+.95,r*2.+.95,highlight)
+			arch(start+Vector3(0,1.1,r+.08),1.9,h-3.)
+			if tier==0:
+				for level in [5,10]:
+					var cornice:Vector3=start+Vector3.UP*level
+					beam(cornice,cornice+Vector3.UP*.4,7.,7.,highlight)
+		dome(tower+Vector3.UP*25.4,3.68,9.1,false)

@@ -134,6 +134,19 @@ func run() -> void:
 	check(heavy.rod_bend()>light.rod_bend()+.2,"heavy fish visibly bends rod further")
 	check(heavy.distance>20. and heavy.slipped>0. and heavy.payout_turns()>0.,"fish pays out line against stationary handle")
 	check(loose.slipped>heavy.slipped and loose.tension<heavy.tension,"drag trades load for payout")
+	var wild:=fight(1.3,.42)
+	var directed:=fight(1.3,.42)
+	# A run changes direction at its start.
+	directed.lean(directed.direction)
+	simulate(wild,.41)
+	simulate(directed,.41)
+	check(directed.counters==1 and directed.slipped<wild.slipped,"steer against run to reduce payout")
+	var bank_run:=fight(1.,.51)
+	bank_run.distance=3.1
+	bank_run.fatigue=.13
+	simulate(bank_run,.21)
+	check(bank_run.last_dash and bank_run.running>.0,"one final dash near the bank")
+	check(sim.trophies.has("0") and sim.trophies["0"].kg==.21,"personal best per species")
 	var tired:=fight(3.2,.48)
 	tired.fatigue=.11
 	simulate(tired,.5)
@@ -221,6 +234,10 @@ func run() -> void:
 	check(game.ui.modal.get_child(-1).get_child(0).size.x<=1280.,"settings fit landscape")
 	game.sim.journal=[{"lake":1,"fish":4,"kg":.61,"lure":0,"cast":11.},{"lake":5,"spot":6,"time":13.6,"paid_out":4.1,"fish":1,"kg":1.2,"lure":1,"cast":16.}]
 	game.ui.heavy_first=true
+	game.sim.trophies["4"]=game.sim.journal[0]
+	game.ui.show_trophies()
+	await process_frame
+	check(game.ui.current_modal=="trophies","open records from a legacy catch")
 	game.ui.show_journal()
 	check(game.sim.journal[0].kg==.61,"sort preserves legacy journal order")
 	game.ui.show_home()
@@ -251,6 +268,7 @@ func run() -> void:
 			check(game.world.clear_cast(line_start,line_start+Vector3.FORWARD*6.) and not game.world.clear_cast(line_start,line_start+Vector3.BACK*2.),"cast off pier "+str(dx))
 			for j in range(250):game.world.walk_to(game.world.foot+Vector2.DOWN*.1)
 			check(not game.world.on_deck() and game.world.foot.y>dz,"walk off pier "+str(dx))
+		if i in [0,7]:check(game.world.landmarks.wall_count>=24,"textured buildings "+str(i))
 		check(game.world.landmarks.kinds>0,"landmark geometry "+str(i))
 		game.relocate(1)
 		game.sim.rod=0
@@ -262,6 +280,10 @@ func run() -> void:
 		check(game.world.foot.y>game.world.shore(4.),"shore limit")
 	game.to_pier()
 	check(game.world.on_deck() and game.edge().z<game.world.shore(game.world.foot.x)-3.,"direct pier travel")
+	game.relocate(1)
+	game.previous_target=game.edge()+Vector3.FORWARD*9.
+	game.retarget()
+	check(game.selected and game.aim.distance_to(game.previous_target)<.01 and game.sim.state==S.State.READY,"restore mark with no automatic cast")
 	game.relocate(1)
 	var stick:Control=game.ui.stick
 	touch(stick,0,stick.size*.5,true)
@@ -341,6 +363,25 @@ func run() -> void:
 	root.push_input(up,true)
 	pointer(2,up.position,false)
 	check(game.sim.state==S.State.FIGHT,"swipe strikes during rotation")
+	var rig=game.gear
+	var cam=game.world.camera
+	rig.tracking=true
+	var worst:=0.
+	var contact:=0.
+	for length_m in [2.4,4.9,12.]:
+		for offset in [-.7,0.,.7]:
+			rig.load_target=cam.global_position+cam.global_basis*Vector3(length_m*offset,-1.7,-length_m)
+			for j in range(16):
+				rig.animate(cam,1./30.,1.26,.49,game.yaw+.32,j*.075,1.,0.)
+				if j>6:contact=maxf(contact,rig.knob.global_position.distance_to(rig.hands.left.global_position))
+			var d:Vector3=rig.load_target-rig.guide_points[-1]
+			var t:Vector3=rig.tip_tangent
+			var err:=absf(rad_to_deg(Vector2(t.x,t.z).angle_to(Vector2(d.x,d.z))))
+			worst=maxf(worst,err)
+			rig.draw_line(rig.load_target,.01,true)
+			check(err<1.6,"tip tracks line %.2f degrees at %.1f m"%[err,length_m])
+	print("TRACKING: worst ",worst," degrees, knob error ",contact)
+	check(contact<.00005,"left pinch follows handle through the turn")
 	game.ui.show_pause()
 	check(dial.finger==-1 and not game.ui.hud.visible,"pause clears pointer")
 	game.ui.resume()

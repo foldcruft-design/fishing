@@ -33,7 +33,9 @@ void fragment(){
 		pat=0.92+sin(p.y*300.0)*0.038+n(p*vec2(9.0,100.0))*0.09;
 	}else if(kind==4){
 		float f=sin(p.x*450.0)*sin(p.y*450.0);
-		pat=0.87+f*0.055+n(p*36.0)*0.15;
+		float trim=smoothstep(.961,.981,cos(p.x*12.56637));
+		float seam=trim*(.45+.32*step(.0,sin(p.y*220.)));
+		pat=.8+f*.08+n(p*36.)*.21+.21*sin(p.y*92.+p.x*8.)*exp(-p.y*4.)-seam*.42;
 	}else if(kind==7){
 		pat=.82+.17*sin(p.y*349.+1.8*sin(p.x*19.))+.09*n(p*150.);
 	}else if(kind==5){

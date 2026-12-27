@@ -44,6 +44,17 @@ var angle_state:=0.35
 var yaw_state:=-0.07
 var rot_phase:=0.0
 var reel_size:=1.0
+var tip_tangent:=Vector3.FORWARD
+var tip_yaw:=0.
+var sweep:=0.
+var roller:Node3D
+var drag_knob:Node3D
+var bail_flip:Node3D
+var load_target:=Vector3.ZERO
+var tracking:=false
+var clutch_setting:=.48
+var bail_open:=0.
+var line_entry:=Vector3.ZERO
 
 
 func setup(r:=0,re:=0,f:=0) -> void:
@@ -217,14 +228,24 @@ func build_reel(index:int,rod_index:int,silver:Material) -> void:
 		G.path(rotor,[Vector3(side*.018,0,-.001),Vector3(side*.027,0,-.007),Vector3(side*.032,0,-.016),Vector3(side*.033,0,-.033)],[.0005,.0021,.0017,.00045],chrome,12)
 		G.tube(rotor,edge,edge+Vector3.RIGHT*side*.006,.006,graphite,.0048,24)
 		G.tube(rotor,edge+Vector3.RIGHT*side*.006,edge+Vector3.RIGHT*side*.007,.0022,metal,.002,6)
+	# Both pivots sit on the same transverse axis.
+	bail_flip=Node3D.new()
+	rotor.add_child(bail_flip)
+	bail_flip.position.z=-.039
 	var pts:=[]
 	var wire:=[]
 	for i in range(41):
 		var a:=i*PI/40.
-		pts.append(Vector3(.031*cos(a),.024*sin(a),-.039-.036*sin(a)))
+		pts.append(Vector3(.031*cos(a),.024*sin(a),-.036*sin(a)))
 		wire.append(.00086)
-	G.path(rotor,pts,wire,chrome,12)
+	G.path(bail_flip,pts,wire,chrome,12)
 	G.tube(rotor,Vector3(-.031,0,-.039),Vector3(-.031,.006,-.047),.0042,metal,.0034,24)
+	roller=Node3D.new()
+	rotor.add_child(roller)
+	roller.position=Vector3(-.031,.006,-.047)
+	for j in [-1,0,1]:
+		var start:=Vector3(0,j*.0021-.001,0)
+		G.tube(roller,start,start+Vector3.UP*.002,.0028 if j==0 else .0038,chrome if j==0 else anodized,-1.,18)
 	spool=Node3D.new()
 	case_root.add_child(spool)
 	spool.position.z=-.036
@@ -232,7 +253,16 @@ func build_reel(index:int,rod_index:int,silver:Material) -> void:
 	lathe(spool,[[-22,21],[-21,23.6],[-19,23.65],[-18,23]],anodized)
 	lathe(spool,[[-22,19],[-21.9,21.2]],chrome)
 	lathe(spool,[[-26,0],[-25,12],[-23,16],[-21,17]],graphite)
-	G.ball(spool,Vector3(.006,.026,.008),Vector3(0,0,-.025),metal,24)
+	drag_knob=Node3D.new()
+	spool.add_child(drag_knob)
+	lathe(drag_knob,[[-29,.1],[-28,8],[-26,11],[-25,12]],graphite)
+	G.ball(drag_knob,Vector3(.006,.026,.008),Vector3(0,0,-.027),metal,24)
+	for j in range(14):
+		var theta:=TAU*j/14.
+		var ridge:=G.box(drag_knob,Vector3(.002,.0012,.003),Vector3(.0104*cos(theta),.0104*sin(theta),-.026),housing)
+		ridge.rotation.z=theta
+	G.box(drag_knob,Vector3(.0015,.005,.0008),Vector3(0,.009,-.030),anodized)
+	lathe(spool,[[-18.6,22.95],[-18.2,22.95]],chrome)
 	var braid:=G.gear_mat(7,Color("424956") if index==4 else Color("556752"),.58,.13)
 	lathe(spool,[[-18,20],[-17,22.4],[-1,22.4],[0,20]],braid)
 	for z in [2,13]:
@@ -242,6 +272,9 @@ func build_reel(index:int,rod_index:int,silver:Material) -> void:
 		var a:=(j+.5)*TAU/vents
 		var slot:=G.ball(spool,Vector3(.002,.003 if index==4 else .0018,.012),Vector3(.0232*cos(a),.0232*sin(a),.010),graphite)
 		slot.rotation.z=a
+	for offset in [3.7,11.8,15.1]:
+		lathe(spool,[[offset,23.68],[offset+.27,23.68]],chrome)
+	engraving(spool,"LONG  STROKE",Vector3(.02385,0,.008),.0023,Color("d4d7db"),PI/2)
 	engraving(spool,data.size,Vector3(-.0238,0,.008),.0035,Color.WHITE,PI/2)
 	handle=Node3D.new()
 	case_root.add_child(handle)
@@ -256,12 +289,24 @@ func build_reel(index:int,rod_index:int,silver:Material) -> void:
 
 	G.path(handle,[Vector3.ZERO,Vector3(-.007,.001,0),Vector3(-.011,.006,0),Vector3(-.014,arm*.39,0),Vector3(-.020,arm*.72,0),Vector3(-.026,arm-.004,0),Vector3(-.029,arm,0)],[.007,.007,.005,.0046,.0036,.003,.0045],housing,24)
 	G.tube(handle,Vector3(-.026,arm,0),Vector3(-.046,arm,0),.004,chrome,.003,24)
+	G.path(handle,[Vector3(-.011,arm*.25,.004),Vector3(-.018,arm*.66,.0038),Vector3(-.027,arm,.003)],[.0006,.001,.0005],chrome,12)
 	knob=Node3D.new()
 	handle.add_child(knob)
 	knob.position=Vector3(-.046,arm,0)
 	G.ball(knob,Vector3(.031,.017,.022) if index>=3 else Vector3(.026,.015,.020),Vector3.ZERO,black,32)
 	G.tube(knob,Vector3(-.011,0,0),Vector3(-.014,0,0),.006,chrome,.005,24)
 	G.tube(knob,Vector3(-.014,0,0),Vector3(-.016,0,0),.0038,graphite,.0033,20)
+
+	for k in range(4):
+		var shaft:=Vector3(-.006+k*.0034,0,0)
+		G.tube(knob,shaft,shaft+Vector3.RIGHT*.00085,.0084,graphite,-1.,20)
+	# Whippings and clearcoat edges at the spigot joint.
+	var ferrule:MeshInstance3D=rod_segments[21]
+	var ferrule_radius:float=(ferrule.mesh as CylinderMesh).top_radius
+	for j in range(4):
+		var y:=.47-j*.052
+		var wrap:=G.tube(ferrule,Vector3(0,y-.024,0),Vector3(0,y,0),ferrule_radius+.00036,trim if j==0 or j==3 else graphite,-1.,16)
+		wrap.position.y=y-.012
 
 func build_lure(idx:int) -> void:
 	lure_node=Node3D.new()
@@ -296,7 +341,7 @@ func orientation(dir:Vector3) -> Basis:
 	if x.length()<0.01:x=Vector3.RIGHT
 	return Basis(x,z.cross(x).normalized(),z)
 
-func rod_pose(bend:float,new_angle:float,new_yaw:float) -> void:
+func rod_pose(bend:float,new_angle:float,new_yaw:float,side_bend:=0.) -> void:
 	angle=new_angle
 	rod_yaw=new_yaw
 	var dir:=Vector3(-sin(rod_yaw),0,-cos(rod_yaw))
@@ -309,8 +354,12 @@ func rod_pose(bend:float,new_angle:float,new_yaw:float) -> void:
 	for i in range(rod_segments.size()):
 		var t:=(i+0.5)/rod_segments.size()
 		var base:=(seat+.083)/rod_len
-		var a:=angle-bend*pow(maxf(0.,(t-base)/(1.-base)),flex_shape)
+		var factor:=pow(clampf((float(i+1)/rod_segments.size()-base)/(1.-base),0.,1.),flex_shape)
+		var a:=maxf(-1.51,angle-bend*factor)
+		tip_yaw=rod_yaw+side_bend*factor
+		dir=Vector3(-sin(tip_yaw),0,-cos(tip_yaw))
 		var d:=dir*cos(a)+Vector3.UP*sin(a)
+		tip_tangent=d
 		var pt:=previous+d*step
 		G.align_tube(rod_segments[i],previous-d*0.0006,pt+d*0.0006)
 		rod_points.append(pt)
@@ -322,21 +371,59 @@ func rod_pose(bend:float,new_angle:float,new_yaw:float) -> void:
 			guide_idx+=1
 		if i==0:
 			reel_root.transform=Transform3D(orientation(d),origin+d*seat)
-			grip_pose=Transform3D(orientation(d),origin+d*(seat-.042))
+			grip_pose=Transform3D(orientation(d),origin+d*seat)
 		previous=pt
 	tip=previous
 
 func animate(cam:Camera3D,dt:float,bend:float,new_angle:float,new_yaw:float,turns:float,cranking:float,bob:float) -> void:
 	var ct:=cam.global_transform
-	origin=ct*Vector3(.197,-.218+bob,-.307)+ct.basis.z*(seat-.26)
-	bend_speed+=(bend-bend_state)*84.*dt
-	bend_speed*=exp(-dt*9.5)
-	bend_state=clampf(bend_state+bend_speed*dt,-.27,2.14)
+	# Solve from the hand, not the camera. The last guide and the line
+	# must point to the same bearing even when the fish crosses the rod.
+	var hand:Vector3=ct*Vector3(.138,-.184+bob,-.566)
+	var pull:=load_target-hand
+	var span:=Vector2(pull.x,pull.z).length()
+	var reach:=rod_len-seat
+	var close:=1.-smoothstep(.72,1.42,span/reach)
+	var aim_y:=atan2(-pull.x,-pull.z)
+	if tracking:
+		new_yaw=aim_y+clampf(angle_difference(aim_y,new_yaw),-.34,.34)*(.27+.6*bend)*(1.-close)
+		new_angle=minf(1.48,new_angle+close*(.56+.12*bend))
+		if span<reach*1.04:
+			var clearance:=acos(clampf(span*.94/reach,.02,1.))+.38*bend_state
+			new_angle=maxf(new_angle,minf(1.48,clearance))
+	bend_speed+=(bend-bend_state)*136.*dt
+	bend_speed*=exp(-dt*12.5)
+	bend_state=clampf(bend_state+bend_speed*dt,-.27,2.1)
 	angle_state=lerpf(angle_state,new_angle,1.-exp(-dt*16.))
 	yaw_state=lerp_angle(yaw_state,new_yaw,1.-exp(-dt*18.))
-	rod_pose(bend_state,angle_state,yaw_state)
+	if tracking:
+		yaw_state=aim_y+clampf(angle_difference(aim_y,yaw_state),-.52,.52)*(1.-close)
+	var base_dir:=Vector3(-sin(yaw_state)*cos(angle_state),sin(angle_state),-cos(yaw_state)*cos(angle_state))
+	origin=hand-base_dir*seat
+	sweep=0.
+	if tracking:
+		# Iterate the endpoint, accounting for the lateral offset of each curved segment.
+		var step:=rod_len/rod_segments.size()
+		var base:=(seat+.083)/rod_len
+		sweep=angle_difference(yaw_state,aim_y)
+		for iteration in range(5):
+			var end:=origin
+			for i in range(rod_segments.size()):
+				var t:=float(i+1)/rod_segments.size()
+				var f:=pow(clampf((t-base)/(1.-base),0.,1.),flex_shape)
+				var az:=yaw_state+sweep*f
+				var el:=maxf(-1.51,angle_state-bend_state*f)
+				end+=Vector3(-sin(az)*cos(el),sin(el),-cos(az)*cos(el))*step
+			var line_dir:=load_target-end
+			if span<reach*.86:break
+			var residual:=angle_difference(yaw_state+sweep,atan2(-line_dir.x,-line_dir.z))
+			sweep=clampf(sweep+residual*clampf((span-reach*.9)/span,.25,1.),-.99,.99)
+	rod_pose(bend_state,angle_state,yaw_state,sweep)
 	rot_phase=turns*TAU
 	handle.rotation.x=rot_phase
+	knob.rotation.x=-rot_phase
+	bail_flip.rotation.x=lerpf(bail_flip.rotation.x,bail_open*1.52,1.-exp(-dt*19.))
+	drag_knob.rotation.z=clutch_setting*TAU*1.6
 	rotor.rotation.z=rot_phase*ratio
 	spool.position.z=-.036+sin(rot_phase*1.3)*.0075
 	hands.pose(cam,grip_pose,knob.global_position,1.,cranking,dt)
@@ -345,16 +432,29 @@ func draw_line(target:Vector3,slack:float,active:bool) -> void:
 	line_mesh.clear_surfaces()
 	if not active:return
 	line_mesh.surface_begin(Mesh.PRIMITIVE_LINE_STRIP)
-	line_mesh.surface_add_vertex(spool.to_global(Vector3(-.022,0,-.009)))
-	line_mesh.surface_add_vertex(rotor.to_global(Vector3(-.031,.006,-.047)))
+	# The pickup revolves around the spool. During flight the line clears the lip.
+	var radial:=Vector3.LEFT.rotated(Vector3.BACK,rotor.rotation.z)
+	line_mesh.surface_add_vertex(spool.global_position+spool.global_basis.z*(-.009*reel_size)+case_radial(radial)*.0224)
+	if bail_open<.5:line_mesh.surface_add_vertex(roller.to_global(Vector3(0,0,-.0028)))
+	else:line_mesh.surface_add_vertex(spool.to_global(Vector3(0,.023,-.021)))
 	for point in guide_points:line_mesh.surface_add_vertex(point)
 	var start:=guide_points.back() as Vector3 if not guide_points.is_empty() else tip
+	line_entry=target
+	var prev:=start
 	for i in range(1,33):
 		var t:=i/32.0
 		var p:=start.lerp(target,t)
 		p.y-=sin(t*PI)*slack
+		if prev.y>.035 and p.y<=.035:
+			line_entry=prev.lerp(p,(prev.y-.035)/(prev.y-p.y))
+			line_mesh.surface_add_vertex(line_entry)
+			break
 		line_mesh.surface_add_vertex(p)
+		prev=p
 	line_mesh.surface_end()
+
+func case_radial(radial:Vector3) -> Vector3:
+	return reel_root.global_basis*radial*reel_size
 
 func show_fish(id:int,weight:float) -> void:
 	hide_fish()

@@ -27,6 +27,12 @@ void fragment(){
 		float wear=noise(vec2(p.x*7.,p.z*124.));
 		pattern=mix(pattern,.55+grain*.32+wear*.28,fade);
 	}
+	if(plank<.5 && fade>0.){
+		vec2 q=vec2(p.x+p.z,p.y);
+		float grit=noise(q*43.)*.23+noise(q*5.)*.18;
+		float tide=1.-smoothstep(.12,.79,p.y+noise(q*2.)*.19);
+		pattern*=mix(1.,.74+grit-tide*.31,fade);
+	}
 	float wet=1.-smoothstep(.05,.4,p.y);
 	ALBEDO=paint*pattern*(.66-.22*wet);
 	ROUGHNESS=.88-.4*wet;

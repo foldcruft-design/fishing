@@ -63,6 +63,18 @@ var slipped:=0.
 var peak:=0.
 var spool_empty:=false
 var burst:=0.
+var shake:=0.
+var swim_yaw:=0.
+var brace:=0.
+var brace_timer:=0.
+var braced:=false
+var counters:=0
+var runs:=0
+var last_dash:=false
+var surge:=1.
+var record:=false
+var from_pier:=false
+var trophies:={}
 var next_run:=0.
 var running:=0.
 var direction:=1.
@@ -92,6 +104,16 @@ func award() -> void:
 	if earned:medals.append(location)
 
 
+func lean(side:float) -> void:
+	if state!=State.FIGHT or is_zero_approx(side):return
+	brace=signf(side)
+	brace_timer=1.25
+
+func record_catch() -> void:
+	var key:=str(fish_id)
+	record=not trophies.has(key) or float(trophies[key].kg)<fish_weight
+	if record:trophies[key]=journal[0].duplicate()
+
 func rod_bend() -> float:
 	var flex:float=C.RODS[rod].flex
 	var load:=tension
@@ -99,6 +121,7 @@ func rod_bend() -> float:
 		var leverage:=sqrt(fish_weight)*(.23+.17*fatigue)
 		load=tension*(.68+leverage)+.065*burst*fatigue
 		# A thin solid tip loads under a perch, the mid-section joins on stronger runs.
+		load+=sqrt(tension)*(.29+.085*burst)*(1.-nano())+.03*shake
 		load+=nano()*(.56*sqrt(tension)+.14*burst*fatigue)
 	return clampf(.022+flex*load,.022,2.1)
 
@@ -228,6 +251,15 @@ func hook() -> void:
 	recovery=0.
 	pump=0.
 	earned=false
+	shake=0.
+	brace=0.
+	brace_timer=0.
+	braced=false
+	counters=0
+	runs=0
+	last_dash=false
+	surge=1.
+	swim_yaw=0.
 	burst=0.
 	next_run=rng.randf_range(.33,.9)
 	running=0.
@@ -274,6 +306,9 @@ func reset() -> void:
 	running=0.
 	slipped=0.
 	state=State.READY
+	brace=0.
+	braced=false
+	shake=0.
 	distance=0.
 	elapsed=0.
 	pending=0.
@@ -324,14 +359,35 @@ func step(dt:float) -> void:
 		if fish_id==0:strength+=power*.22
 		next_run-=dt
 		running=maxf(0.,running-dt)
-		if next_run<=0. and fatigue>.16:
+		# A last escape at the bank. Fish with some weight keep a short
+		# reserve for a single attempt even when their first runs are over.
+		if not last_dash and distance<3.65 and fish_weight>=.38:
+			last_dash=true
+			running=.8+mass*.39
+			next_run=running+1.5
+			direction*=-1.
+			surge=1.19
+			runs+=1
+		elif next_run<=0. and fatigue>.16:
+			runs+=1
+			surge=rng.randf_range(.85,1.14)
 			direction*=-1.
 			running=rng.randf_range(.54,1.24)*float([.63,1.34,.88,.92,.78,1.4][fish_id])
 			next_run=running+rng.randf_range(1.05,2.38)+(1.-fatigue)*1.6
 		burst=lerpf(burst,1. if running>0. else 0.,1.-exp(-dt*(9. if running>0. else 4.)))
-		var headshake:=sin(phase+elapsed*(9.8-mass*2.7))*.039+sin(elapsed*3.1+phase)*.046
-		var force:=strength*fatigue*(.305+burst*.63+headshake)+current*.065
-		force*=1.+.26*power
+		brace_timer=maxf(0.,brace_timer-dt)
+		if brace_timer==0.:brace=0.
+		var counter:=brace*direction<0. and running>0.
+		if counter and not braced:counters+=1
+		braced=counter
+		var cycle:float=[15.8,8.6,11.3,12.7,10.6,9.3][fish_id]
+		shake=(sin(phase+elapsed*cycle)+.35*sin(phase*.8+elapsed*cycle*1.76))*(.21+burst*.69)*fatigue
+		var headshake:=shake*.085+sin(elapsed*3.1+phase)*.041
+		var reserve_energy:=maxf(.49 if last_dash and running>0. else .11,fatigue)
+		var force:=strength*reserve_energy*(.31+burst*.64*surge+headshake)+current*.073
+		force*=1.24
+		if braced:force*=.79
+		elif brace!=0. and running>0.:force*=1.09
 		var clutch:=.075+drag*.96
 		var pull_load:=speed*(.038+mass*.039)
 		var strain:=minf(.045+force+pull_load+jerk*.16,clutch+.035+jerk*.075)
@@ -344,15 +400,16 @@ func step(dt:float) -> void:
 		# Slipping drag limits effective line recovery even at high handle speed.
 		recovery=maxf(0.,recovery-dt)
 		pump=maxf(0.,pump-dt)
-		var reserve:=challenge*fatigue*float(C.FISH[fish_id].strength)
+		var reserve:=(challenge+.47*(1.-power)*mass)*fatigue*float(C.FISH[fish_id].strength)
 		intake=minf(intake,dt*3.2/(1.+18.*reserve*reserve))
+		if braced:intake=minf(pull,intake+.16*pull)
 		if pump>0.:
 			if burst<.3 and tension<.78:
 				intake=minf(pull,intake+.42*pull*(pump/.67))
 			elif burst>.6:
 				tension=minf(1.16,tension+.28*dt)
 		var outflow:=minf(dt*4.6,slipping*dt*3.4/(1.+power*1.65))
-		var capacity:=minf(65.,range_start+27.)
+		var capacity:=minf(78.,range_start+39.)
 		var old:=distance
 		distance=minf(capacity,distance+outflow-intake)
 		payout=maxf(0.,distance-old)/dt
@@ -360,8 +417,11 @@ func step(dt:float) -> void:
 		spool_empty=distance>=capacity-.001 and slipping>.1
 		if spool_empty:tension=maxf(tension,1.06)
 		var exertion:=(.015+minf(2.4,speed)*.011+burst*.035+tension*.022)/(.83+mass*.38)
-		exertion/=1.+challenge*float(C.FISH[fish_id].strength)*3.3
-		fatigue=maxf(.065,fatigue-dt*exertion)
+		exertion/=1.+(challenge*3.19+mass*.96*(1.-power))*float(C.FISH[fish_id].strength)
+		if braced:exertion*=1.51
+		if speed<.08 and payout<.04:exertion*=.28
+		if speed<.08 and tension<.18 and running<=0.:exertion=-.015
+		fatigue=clampf(fatigue-dt*exertion,.065,1.)
 		overload=maxf(0.,overload+dt*(1. if tension>.94+(1.-float(C.RODS[rod].flex))*.15 else -1.65))
 		slack=maxf(0.,slack+dt*(1. if speed<.08 and tension<.26 and payout<.04 else -2.))
 		if overload>.72 or slack>5.:
@@ -372,14 +432,18 @@ func step(dt:float) -> void:
 			return
 		var dive:float=[.4,.51,.86,.27,.39,.19][fish_id]
 		depth=lerpf(depth,minf(bottom*.92,distance*.15)*(dive+.12*burst),dt*2.5)
-		var turn:=direction*(.36+burst*.64)*minf(distance*.41,2.1+mass*1.6)*fatigue
-		lateral=lerpf(lateral,turn+sin(elapsed*1.83+phase)*.24*fatigue,dt*(1.1+burst*.9))
+		var reach:float=[.81,1.1,.64,.91,.77,1.32][fish_id]
+		var turn:=direction*(.27+burst*.87)*minf(distance*.46,2.7+mass*1.84)*reserve_energy*reach
+		if braced:turn*=.4
+		var cross_stream:=current*minf(1.,distance*.13)
+		lateral=move_toward(lateral,turn+cross_stream+sin(elapsed*1.83+phase)*.29*fatigue,dt*(.69+burst*2.6)*reach)
 		if distance<1.35 and tension<.89:
 			state=State.LANDED
 			total+=1
 			best=maxf(best,fish_weight)
 			award()
-			journal.push_front({"rod":rod,"bend":max_bend,"fish":fish_id,"kg":fish_weight,"lake":location,"lure":lure,"cast":last_cast,"spot":last_peg,"paid_out":slipped,"time":elapsed,"peak":peak})
+			journal.push_front({"pier":from_pier,"runs":runs,"counters":counters,"rod":rod,"bend":max_bend,"fish":fish_id,"kg":fish_weight,"lake":location,"lure":lure,"cast":last_cast,"spot":last_peg,"paid_out":slipped,"time":elapsed,"peak":peak})
+			record_catch()
 			if journal.size()>100:journal.pop_back()
 			landed.emit()
 			return
@@ -423,16 +487,20 @@ func step(dt:float) -> void:
 			interest+=(pull+travel*minf(1.3,activity)*.56)/maxf(.42,range_start-1.55)
 			if travel>0. and interest>=trigger:choose_fish()
 	var axis:=(mark-anchor).normalized()
+	var prior:=position
 	position=anchor+axis*distance+Vector3(-axis.z,0,axis.x)*lateral
 	position.z=minf(position.z,coast(position.x)-.15)
 	if opposing.is_valid():position.z=maxf(position.z,opposing.call(position.x)+.25)
 	position.y=.032-depth
-	paid=sqrt(distance*distance+depth*depth+lateral*lateral)
+	var delta:=position-prior
+	if state==State.FIGHT and delta.length_squared()>.000001:
+		swim_yaw=lerp_angle(swim_yaw,atan2(-delta.z,delta.x),1.-exp(-dt*5.))
+	paid=position.distance_to(anchor)
 
 func save() -> void:
 	if not persistence:return
 	var f:=FileAccess.open("user://spin.json",FileAccess.WRITE)
-	if f:f.store_string(JSON.stringify({"medals":medals,"last_lake":last_lake,"last_peg":last_peg,"total":total,"best":best,"journal":journal,"rod":rod,"reel":reel,"lure":lure,"gain":gain,"drag":drag}))
+	if f:f.store_string(JSON.stringify({"trophies":trophies,"medals":medals,"last_lake":last_lake,"last_peg":last_peg,"total":total,"best":best,"journal":journal,"rod":rod,"reel":reel,"lure":lure,"gain":gain,"drag":drag}))
 
 func restore() -> void:
 	if not persistence:return
@@ -454,3 +522,10 @@ func restore() -> void:
 			if id is float or id is int:
 				if int(id)>=0 and int(id)<C.QUESTS.size() and not medals.has(int(id)):medals.append(int(id))
 	if d.get("journal") is Array:journal=d.journal
+	trophies.clear()
+	var known:Array=journal.duplicate()
+	if d.get("trophies") is Dictionary:known.append_array(d.trophies.values())
+	for entry in known:
+		if not entry is Dictionary or not entry.has_all(["fish","kg","lake","lure"]):continue
+		var key:=str(int(entry.fish))
+		if not trophies.has(key) or float(trophies[key].kg)<float(entry.kg):trophies[key]=entry
