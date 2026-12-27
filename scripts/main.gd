@@ -271,6 +271,7 @@ func visual(dt:float) -> void:
 			a+=sim.shake*.036
 			y-=sim.brace*.44
 	gear.tracking=sim.active()
+	gear.taut=sim.state==sim.State.FIGHT
 	gear.load_target=sim.position
 	gear.clutch_setting=sim.drag
 	gear.bail_open=1. if sim.state in [sim.State.SWING,sim.State.FLIGHT] else 0.
@@ -282,7 +283,7 @@ func visual(dt:float) -> void:
 	gear.lure_node.visible=attached or sim.state==sim.State.FLIGHT or (sim.state==sim.State.RETRIEVE and sim.depth<.06)
 	gear.lure_node.position=p
 	gear.lure_node.rotation=Vector3(1.48 if attached else 0.,yaw+sin(clock*7.)*.2,clock*2.)
-	gear.draw_line(p,.003 if attached else maxf(.01,(1.-sim.tension)*sim.distance*.009),true)
+	gear.draw_line(p,.003 if attached else maxf(.002,(1.-sim.tension)*sim.distance*(.0012 if gear.taut else .009)),true)
 	if sim.state==sim.State.FIGHT:
 		if sim.distance<5. and not is_instance_valid(gear.fish):gear.show_fish(sim.fish_id,sim.fish_weight)
 		if is_instance_valid(gear.fish):

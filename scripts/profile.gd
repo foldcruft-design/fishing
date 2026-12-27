@@ -14,7 +14,7 @@ var fight:=false
 var value:=0.
 var lean:=0.
 var aim:=false
-var target_speed:=0.
+
 
 func refresh(s:RefCounted,start:Vector3,target:Vector3,aiming:bool,speed:float) -> void:
 	fight=s.state==s.State.FIGHT

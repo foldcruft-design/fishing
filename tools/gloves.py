@@ -45,8 +45,8 @@ for pose in ('grip','cup','crank'):
                    (8,-22,z,r),(-8,-21,z,r),(-19,-12,z-1,r*.97),
                    (-21,1,z-2,r*.92),(-16,14*curl,z-4,r*.83),(-9,19*curl,z-4,r*.74)],2.3)
         # Thenar pad and opposed thumb alongside the front lock nut
-        chain([(47,-3,40,18),(34,11,20,16),(23,19,-1,13),(13,22,-23,11),
-               (3,21,-40,10),(-5,17,-52,8.6)],5)
+        chain([(47,-3,40,18),(34,11,20,16),(20,21,-1,13.4),(10,22,-23,11.1),
+               (-1,21,-40,10),(-9,17,-52,8.6)],5)
     else:
         # Left hand in knob coordinates, spindle along +X. The pad and thumb
         # straddle the knob, with the three unused fingers flexed into the palm.

@@ -273,7 +273,7 @@ func sync() -> void:
 	if game.world.on_deck():status.text="На пирсе    ·    "+C.PEGS[s.location][peg]
 	if game.motion.length()>4.2:status.text="Бег   ·   "+status.text
 	if s.active():status.text=["","","","Проводка","Удар!","Вываживание"][s.state]+"   ·   "+C.REELS[s.reel].size
-	if s.state==s.State.FIGHT:status.text="Борьба  %02d:%02d    ·    Изгиб  %d°"%[int(s.elapsed/60.),int(s.elapsed)%60,roundi(rad_to_deg(s.rod_bend()))]
+	if s.state==s.State.FIGHT:status.text="Борьба  %02d:%02d    ·    Изгиб  %d°"%[int(s.elapsed/60.),int(s.elapsed)%60,roundi(rad_to_deg(game.gear.arc))]
 	repeat_button.visible=ready and not game.selected and game.can_retarget()
 	profile.visible=game.selected or s.state in [s.State.RETRIEVE,s.State.FIGHT]
 	if profile.visible:
@@ -839,7 +839,7 @@ func show_trophies() -> void:
 		place(art,card,Vector2(.5,.5),Vector2(-137,-90),Vector2(274,122))
 		if found:
 			place(label(C.LOCATIONS[int(entry.lake)].name+"   ·   "+C.LURES[int(entry.lure)].name,15,MUTED),card,Vector2(0,1),Vector2(18,-102),Vector2(354,28))
-			place(label("%.1f с   /   %d рывк.   /   Отдано %.1f м"%[entry.get("time",0.),entry.get("runs",0),entry.get("paid_out",0.)],15,LIGHT),card,Vector2(0,1),Vector2(18,-74),Vector2(345,27))
+			place(label("%.1f с   /   Рывки  %d   /   Отдано %.1f м"%[entry.get("time",0.),entry.get("runs",0),entry.get("paid_out",0.)],15,LIGHT),card,Vector2(0,1),Vector2(18,-74),Vector2(345,27))
 			if not card.disabled:place(label("К месту поимки    →",17,GREEN),card,Vector2(0,1),Vector2(18,-42),Vector2(328,27))
 		else:
 			var spots:=PackedStringArray()

@@ -366,6 +366,7 @@ func run() -> void:
 	var rig=game.gear
 	var cam=game.world.camera
 	rig.tracking=true
+	rig.taut=true
 	var worst:=0.
 	var contact:=0.
 	for length_m in [2.4,4.9,12.]:
@@ -377,7 +378,9 @@ func run() -> void:
 			var d:Vector3=rig.load_target-rig.guide_points[-1]
 			var t:Vector3=rig.tip_tangent
 			var err:=absf(rad_to_deg(Vector2(t.x,t.z).angle_to(Vector2(d.x,d.z))))
-			worst=maxf(worst,err)
+			var pitch_err:=rad_to_deg(t.angle_to(d))
+			worst=maxf(worst,maxf(err,pitch_err))
+			check(pitch_err<1.6,"3D line error %.2f degrees"%pitch_err)
 			rig.draw_line(rig.load_target,.01,true)
 			check(err<1.6,"tip tracks line %.2f degrees at %.1f m"%[err,length_m])
 	print("TRACKING: worst ",worst," degrees, knob error ",contact)

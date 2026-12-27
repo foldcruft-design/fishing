@@ -52,6 +52,8 @@ var drag_knob:Node3D
 var bail_flip:Node3D
 var load_target:=Vector3.ZERO
 var tracking:=false
+var taut:=false
+var arc:=0.
 var clutch_setting:=.48
 var bail_open:=0.
 var line_entry:=Vector3.ZERO
@@ -352,7 +354,6 @@ func rod_pose(bend:float,new_angle:float,new_yaw:float,side_bend:=0.) -> void:
 	rod_points.append(origin)
 	var guide_idx:=0
 	for i in range(rod_segments.size()):
-		var t:=(i+0.5)/rod_segments.size()
 		var base:=(seat+.083)/rod_len
 		var factor:=pow(clampf((float(i+1)/rod_segments.size()-base)/(1.-base),0.,1.),flex_shape)
 		var a:=maxf(-1.51,angle-bend*factor)
@@ -380,13 +381,19 @@ func animate(cam:Camera3D,dt:float,bend:float,new_angle:float,new_yaw:float,turn
 	# Solve from the hand, not the camera. The last guide and the line
 	# must point to the same bearing even when the fish crosses the rod.
 	var hand:Vector3=ct*Vector3(.138,-.184+bob,-.566)
+	if taut:
+		var gap:=load_target-ct.origin
+		var tuck:=1.-smoothstep(.85,1.56,Vector2(gap.x,gap.z).length()/(rod_len-seat))
+		hand+=ct.basis*Vector3(.045*tuck,.055*tuck,.256*tuck)
 	var pull:=load_target-hand
 	var span:=Vector2(pull.x,pull.z).length()
 	var reach:=rod_len-seat
 	var close:=1.-smoothstep(.72,1.42,span/reach)
 	var aim_y:=atan2(-pull.x,-pull.z)
 	if tracking:
-		new_yaw=aim_y+clampf(angle_difference(aim_y,new_yaw),-.34,.34)*(.27+.6*bend)*(1.-close)
+		var reserve:=clampf(.27+.61*bend,.25,1.08)
+		new_yaw=aim_y+clampf(angle_difference(aim_y,new_yaw),-.63,.63)*reserve*(1.-close)
+		if taut:new_angle+=.19*bend-.087
 		new_angle=minf(1.48,new_angle+close*(.56+.12*bend))
 		if span<reach*1.04:
 			var clearance:=acos(clampf(span*.94/reach,.02,1.))+.38*bend_state
@@ -397,28 +404,39 @@ func animate(cam:Camera3D,dt:float,bend:float,new_angle:float,new_yaw:float,turn
 	angle_state=lerpf(angle_state,new_angle,1.-exp(-dt*16.))
 	yaw_state=lerp_angle(yaw_state,new_yaw,1.-exp(-dt*18.))
 	if tracking:
-		yaw_state=aim_y+clampf(angle_difference(aim_y,yaw_state),-.52,.52)*(1.-close)
+		yaw_state=aim_y+clampf(angle_difference(aim_y,yaw_state),-.68,.68)*(1.-close)
 	var base_dir:=Vector3(-sin(yaw_state)*cos(angle_state),sin(angle_state),-cos(yaw_state)*cos(angle_state))
 	origin=hand-base_dir*seat
 	sweep=0.
+	var deflection:=bend_state
 	if tracking:
 		# Iterate the endpoint, accounting for the lateral offset of each curved segment.
 		var step:=rod_len/rod_segments.size()
 		var base:=(seat+.083)/rod_len
 		sweep=angle_difference(yaw_state,aim_y)
-		for iteration in range(5):
+		# Solve elevation as well as bearing. Match the tip tangent to the
+		# line at the last guide while retaining the length of every section.
+		for iteration in range(7):
 			var end:=origin
 			for i in range(rod_segments.size()):
 				var t:=float(i+1)/rod_segments.size()
 				var f:=pow(clampf((t-base)/(1.-base),0.,1.),flex_shape)
 				var az:=yaw_state+sweep*f
-				var el:=maxf(-1.51,angle_state-bend_state*f)
+				var el:=maxf(-1.51,angle_state-deflection*f)
 				end+=Vector3(-sin(az)*cos(el),sin(el),-cos(az)*cos(el))*step
-			var line_dir:=load_target-end
-			if span<reach*.86:break
+			var el_end:=maxf(-1.51,angle_state-deflection)
+			var frame:=Vector3(-sin(yaw_state+sweep)*cos(el_end),sin(el_end),-cos(yaw_state+sweep)*cos(el_end))
+			var line_dir:=load_target-end+orientation(frame).y*.0035
+			var horizontal:=Vector2(line_dir.x,line_dir.z).length()
+			if taut:
+				var pitch_line:=atan2(line_dir.y,horizontal)
+				var target_curve:=clampf(angle_state-pitch_line,0.,angle_state+1.51)
+				deflection=lerpf(deflection,target_curve,.78)
+			if span<reach*.86:continue
 			var residual:=angle_difference(yaw_state+sweep,atan2(-line_dir.x,-line_dir.z))
-			sweep=clampf(sweep+residual*clampf((span-reach*.9)/span,.25,1.),-.99,.99)
-	rod_pose(bend_state,angle_state,yaw_state,sweep)
+			sweep=clampf(sweep+residual*clampf((span-reach*.73)/span,.34,1.),-1.42,1.42)
+	rod_pose(deflection,angle_state,yaw_state,sweep)
+	arc=base_dir.angle_to(tip_tangent)
 	rot_phase=turns*TAU
 	handle.rotation.x=rot_phase
 	knob.rotation.x=-rot_phase
