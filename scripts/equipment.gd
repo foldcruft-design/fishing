@@ -36,6 +36,8 @@ var chrome:Material
 var rod_points:Array[Vector3]=[]
 var grip_pose:=Transform3D.IDENTITY
 var grip_state:=0.0
+var seat:=.255
+var flex_shape:=1.8
 var bend_state:=0.0
 var bend_speed:=0.0
 var angle_state:=0.35
@@ -74,17 +76,22 @@ func rebuild(rod_index:int,reel_index:int,lure_index:int) -> void:
 	rod_color=C.RODS[rod_index].color
 	carbon=G.gear_mat(0,rod_color.darkened(0.22),0.32,0.22)
 	var lacquer:=G.gear_mat(0,rod_color,0.29,0.26)
-	var accent:=G.mat(Color(0.91,0.41,0.08) if rod_index<2 else Color(0.70,0.10,0.09),0.39)
+	var profile:Array=C.PROFILES[rod_index]
+	seat=float(profile[0])*.001
+	flex_shape=profile[2]
+	var butt:=float(profile[1])*.0005
+	var end:=.00048+.00004*float(C.RODS[rod_index].test)
+	var accent:=G.gear_mat(3,Color(profile[3]),.27,.42)
 	var blank_tip:=G.mat(Color(0.92,0.45,0.07),0.48)
 	var silver:=G.mat(Color(0.70,0.71,0.67),0.25,0.72)
 	var segments:=44
 	for i in range(segments):
 		var t:=float(i)/segments
 		var dist:=t*rod_len
-		var r:=lerpf(.0056,.00085,pow(t,1.05))
+		var r:=lerpf(butt,end,pow(t,1.05))
 		var m:Material=carbon if i<9 else lacquer
-		if i>=42 and rod_index in [0,1,7]:m=blank_tip
-		var endr:=r*0.985
+		if i>=42 and rod_index in [0,1]:m=blank_tip
+		var endr:=lerpf(butt,end,pow(float(i+1)/segments,1.05))
 		rod_segments.append(G.tube(rod_root,Vector3.ZERO,Vector3.UP,r,m,endr,20 if i<12 else 12))
 	# Guide feet, wraps, ceramic inserts and polished ring frames.
 	for i in ([14,21,27,32,36,39,41,43] if rod_index>=5 else [12,18,23,28,32,36,39,41,43]):
@@ -101,7 +108,7 @@ func rebuild(rod_index:int,reel_index:int,lure_index:int) -> void:
 		G.tube(holder,Vector3(0,0,-0.032),Vector3(radius*0.75,-radius*0.60,0),.00085,metal)
 		G.tube(holder,Vector3(0,0,0.032),Vector3(0,-radius*0.32,0),.00085,metal)
 		for dz in [-0.027,0.025]:
-			var wrap:=G.ring(holder,Vector3(0,0,dz),lerpf(.0056,.00085,f),.00065,accent if rod_index!=5 else metal)
+			var wrap:=G.ring(holder,Vector3(0,0,dz),lerpf(butt,end,f),.00054,accent)
 			wrap.rotation.x=PI/2
 		guides.append(holder);guide_steps.append(i)
 	build_reel(reel_index,rod_index,silver)
@@ -140,22 +147,49 @@ func build_reel(index:int,rod_index:int,silver:Material) -> void:
 	var housing:=G.gear_mat(3,Color("30333f"),.26,.59)
 	var graphite:=G.gear_mat(3,Color("181921"),.22,.48)
 	var anodized:=G.gear_mat(3,Color("c22235"),.23,.54)
-	var gold:=G.gear_mat(3,Color("c5a771"),.21,.52)
-	var trim:=gold if rod_index==5 else (anodized if rod_index==7 else chrome)
-	var r:=float(rod_len*6./44.)*1000.
-	var grip:Material=carbon if rod_index==5 else (cork if rod_index in [1,3] else black)
-	lathe(reel_root,[[r-25,5],[r-19,10],[r-4,11],[r-1,10],[r,0]],grip)
-	lathe(reel_root,[[r-5,11.1],[r-3,11.1]],trim)
-	lathe(reel_root,[[-49,5],[-44,11],[-31,12],[-15,12],[12,11],[35,12],[58,13],[71,10],[73,5]],grip)
-	for z in [-39,-21,48,64]:
-		lathe(reel_root,[[z-2,11],[z-1,12.7],[z+1,12.7],[z+2,11]],trim)
-	for z in [-32,55]:
-		lathe(reel_root,[[z-7,12],[z-6,13],[z+6,13],[z+7,12]],housing)
-		for j in range(3):
-			lathe(reel_root,[[z-4+j*4,13.2],[z-3+j*4,13.2]],metal)
-	var lettering:String=["CROSTAGE","CROSTAGE","CROSTAGE","CROSTAGE","CROSTAGE","BLACK STAR EXTRA TUNED","MIFINE   MICROBITE","CRAZY FISH   NANO ZERO"][rod_index]
-	engraving(reel_root,lettering,Vector3(-.0058,0,-.106),.0064,Color("ebcc98"))
-	engraving(reel_root,C.RODS[rod_index].name.split(" ")[-1],Vector3(-.0058,0,.108),.005,Color("d4d0c4"))
+	var spec:Array=C.PROFILES[rod_index]
+	var trim:=G.gear_mat(3,Color(spec[3]),.22,.58)
+	var r:=float(spec[0])
+	var eva:=G.gear_mat(2,Color("28292d"),.75,.04)
+	var woven:=G.gear_mat(8,Color("3c4148"),.25,.36)
+	var clamps:=[]
+	match rod_index:
+		8: # Long Air, 200 mm continuous woven tube including the locking collars
+			lathe(reel_root,[[-45,4],[-41,9],[-36,10],[r-4,9.3],[r-1,8.8],[r,.1]],woven)
+			clamps=[-31,34]
+			lathe(reel_root,[[r-4,9.5],[r-2,9.5],[r,8.5],[r+1,.1]],graphite)
+		7: # Zero, exposed carbon between the short seat and rear EVA bulb
+			lathe(reel_root,[[-40,3],[-37,9],[-30,10.6],[-20,10],[18,10],[33,11.3],[44,10],[48,4]],eva)
+			lathe(reel_root,[[r-44,3],[r-40,8],[r-23,9.5],[r-8,11],[r-2,9],[r,.1]],eva)
+			lathe(reel_root,[[r-42,7],[r-39,8.4],[r-37,8.5]],trim)
+			clamps=[-23,26]
+		5:
+			lathe(reel_root,[[-46,4],[-43,9.8],[-34,11],[27,11],[42,10],[46,4]],woven)
+			lathe(reel_root,[[r-19,4],[r-17,9],[r-3,10],[r,.1]],graphite)
+			clamps=[-36,34]
+		6:
+			lathe(reel_root,[[-62,4],[-60,8],[-42,12],[32,11],[58,13],[71,11],[76,4]],eva)
+			lathe(reel_root,[[r-65,4],[r-61,9],[r-16,13],[r-5,13],[r,.1]],eva)
+			clamps=[-42,42,61]
+		_:
+			var fore:float=[50.,54.,60.,65.,72.][rod_index]
+			var tail:float=[42.,54.,77.,63.,92.][rod_index]
+			var width:=11.+rod_index*.45
+			lathe(reel_root,[[-fore,5],[-fore+4,width-2],[-38,width],[-15,11],[24,11],[fore+9,width],[fore+21,10],[fore+23,5]],eva)
+			lathe(reel_root,[[r-tail,5],[r-tail+4,10],[r-15,width+1],[r-5,width],[r,.1]],eva)
+			clamps=[-34,34,fore+6]
+			for j in range(rod_index+1):
+				lathe(reel_root,[[r-14-j*4,width+1.3],[r-13-j*4,width+1.3]],graphite)
+	for z in clamps:
+		var w:=11. if rod_index==8 else (11.8 if rod_index in [5,7] else 13.7)
+		lathe(reel_root,[[z-8,9],[z-6,w],[z+6,w],[z+8,9]],housing)
+		for j in [-5,-3,3,5]:
+			lathe(reel_root,[[z+j-.42,w+.23],[z+j+.42,w+.23]],trim if abs(j)==5 else graphite)
+	lathe(reel_root,[[r-6,9.9],[r-4,10.1]],trim)
+	var lettering:String=["CROSTAGE   S702UL","CROSTAGE   S762UL","CROSTAGE   S792UL","CROSTAGE   T732L","CROSTAGE   T762ML","BLACK STAR EXTRA TUNED","MIFINE   MICROBITE","CRAZY FISH   NANO ZERO","CRAZY FISH   NANO LONG AIR"][rod_index]
+	var radius:=float(spec[1])*.00047
+	engraving(reel_root,lettering,Vector3(-radius,0,-.116),.0056,Color("ebcc98") if rod_index==5 else Color("dedfdf"))
+	engraving(reel_root,"%.1f – %.1f g"%[C.RODS[rod_index].low,C.RODS[rod_index].test],Vector3(-radius,0,-.185),.0042,Color(spec[3]))
 	var body:=Node3D.new()
 	reel_root.add_child(body)
 	body.scale=Vector3.ONE*reel_size
@@ -240,6 +274,10 @@ func build_lure(idx:int) -> void:
 		body.rotation.x=.44
 		G.tube(lure_node,Vector3(0,0,-.023),Vector3(0,0,.023),.001,chrome)
 		G.ball(lure_node,Vector3(.008,.008,.015),Vector3(0,0,.014),metal)
+	elif idx==11:
+		body.scale=Vector3(.009,.009,.012)
+		G.ring(lure_node,Vector3(0,.006,0),.002,.00065,chrome)
+		G.path(lure_node,[Vector3.ZERO,Vector3(0,.001,.01),Vector3(-.004,0,.022),Vector3(.002,.003,.031)],[.003,.003,.002,.0008],G.mat(Color("b53835")),10)
 	elif l.kind==1:
 		G.ball(lure_node,Vector3.ONE*.013,Vector3(0,0,-.021),metal)
 		G.path(lure_node,[Vector3(0,0,.014),Vector3(0,.005,.034),Vector3(.003,.002,.048)],[.005,.002,.006],paint,10)
@@ -247,7 +285,9 @@ func build_lure(idx:int) -> void:
 		for side in [-1,1]:
 			G.ball(lure_node,Vector3.ONE*.004,Vector3(.005*side,.003,-.012),black)
 		if l.kind==2:G.box(lure_node,Vector3(.013,.002,.016),Vector3(0,-.004,-.024),chrome).rotation.x=-.48
-	for side in [-1,1]:
+	if idx==10:lure_node.scale=Vector3.ONE*.56
+	if idx==12:lure_node.scale=Vector3(.78,.89,.61)
+	for side in [-1] if idx in [10,11] else [-1,1]:
 		G.path(lure_node,[Vector3(0,0,.019),Vector3(0,0,.032),Vector3(.005*side,-.002,.036),Vector3(.009*side,-.002,.031),Vector3(.008*side,0,.025)],[.0007,.0007,.0007,.0006,.0001],chrome,8)
 
 func orientation(dir:Vector3) -> Basis:
@@ -268,7 +308,8 @@ func rod_pose(bend:float,new_angle:float,new_yaw:float) -> void:
 	var guide_idx:=0
 	for i in range(rod_segments.size()):
 		var t:=(i+0.5)/rod_segments.size()
-		var a:=angle-bend*pow(maxf(0.,(t-.17)/.83),1.85)
+		var base:=(seat+.083)/rod_len
+		var a:=angle-bend*pow(maxf(0.,(t-base)/(1.-base)),flex_shape)
 		var d:=dir*cos(a)+Vector3.UP*sin(a)
 		var pt:=previous+d*step
 		G.align_tube(rod_segments[i],previous-d*0.0006,pt+d*0.0006)
@@ -279,19 +320,18 @@ func rod_pose(bend:float,new_angle:float,new_yaw:float) -> void:
 			var radius:=lerpf(0.015,.0025,float(i)/43.0)
 			guide_points.append(guide.transform*Vector3(0,-radius-lerpf(.006,.001,i/43.),0))
 			guide_idx+=1
-		if i==6:
-			reel_root.transform=Transform3D(orientation(d),previous)
-		if i==5:
-			grip_pose=Transform3D(orientation(d),previous)
+		if i==0:
+			reel_root.transform=Transform3D(orientation(d),origin+d*seat)
+			grip_pose=Transform3D(orientation(d),origin+d*(seat-.042))
 		previous=pt
 	tip=previous
 
 func animate(cam:Camera3D,dt:float,bend:float,new_angle:float,new_yaw:float,turns:float,cranking:float,bob:float) -> void:
 	var ct:=cam.global_transform
-	origin=ct*Vector3(.197,-.218+bob,-.307)
+	origin=ct*Vector3(.197,-.218+bob,-.307)+ct.basis.z*(seat-.26)
 	bend_speed+=(bend-bend_state)*84.*dt
 	bend_speed*=exp(-dt*9.5)
-	bend_state=clampf(bend_state+bend_speed*dt,-.27,1.7)
+	bend_state=clampf(bend_state+bend_speed*dt,-.27,2.14)
 	angle_state=lerpf(angle_state,new_angle,1.-exp(-dt*16.))
 	yaw_state=lerp_angle(yaw_state,new_yaw,1.-exp(-dt*18.))
 	rod_pose(bend_state,angle_state,yaw_state)

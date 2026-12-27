@@ -262,8 +262,10 @@ func sync() -> void:
 	zone.text=C.LOCATIONS[s.location].name
 	var peg:=Geo.nearest(game.world.foot.x)
 	status.text=C.PEGS[s.location][peg]+"   ·   "+str(roundi(Geo.LIMIT+game.world.foot.x))+" м   /   360 м"
+	if game.world.on_deck():status.text="На пирсе    ·    "+C.PEGS[s.location][peg]
 	if game.motion.length()>4.2:status.text="Бег   ·   "+status.text
 	if s.active():status.text=["","","","Проводка","Удар!","Вываживание"][s.state]+"   ·   "+C.REELS[s.reel].size
+	if s.state==s.State.FIGHT:status.text="Борьба  %02d:%02d    ·    Изгиб  %d°"%[int(s.elapsed/60.),int(s.elapsed)%60,roundi(rad_to_deg(s.rod_bend()))]
 	stick.visible=ready
 	gear_button.visible=ready
 	peg_picker.visible=ready
@@ -398,6 +400,8 @@ func show_home() -> void:
 	home_tile(m,1,"Снасти",show_gear,64.)
 	home_tile(m,2,"Дневник",show_journal,248.)
 	home_tile(m,3,"Настройки",show_settings,432.)
+	home_tile(m,8,"Задания",show_quests,616.)
+	place(heavy("%d / %d"%[game.sim.medals.size(),C.QUESTS.size()],16,GOLD),m,Vector2(0,1),Vector2(704,-128),Vector2(81,24))
 	var id:int=game.sim.last_lake
 	var peg:int=game.sim.last_peg
 	var recent:=button("",func():enter(id,peg))
@@ -428,11 +432,46 @@ func screen(kind:String,title:String) -> VBoxContainer:
 
 func photo(i:int) -> AtlasTexture:
 	var at:=AtlasTexture.new()
-	at.atlas=ATLAS
-	var w:=ATLAS.get_width()/3.
-	var h:=ATLAS.get_height()/2.
-	at.region=Rect2(i%3*w+3,floori(i/3.)*h+3,w-6,h-6)
+	at.atlas=ATLAS if i<6 else preload("res://assets/extra.jpg")
+	var w:=at.atlas.get_width()/3.
+	var h:=at.atlas.get_height()/(2. if i<6 else 1.)
+	at.region=Rect2(i%3*w+3,(floori(i/3.)*h if i<6 else 0.)+3,w-6,h-6)
 	return at
+
+func show_quests() -> void:
+	var v:=screen("quests","Задания     /     %d из %d"%[game.sim.medals.size(),C.QUESTS.size()])
+	v.add_child(label("Выбери задание, чтобы отправиться на водоём с готовым комплектом.",18,MUTED))
+	var grid:=GridContainer.new()
+	grid.columns=3
+	grid.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	grid.add_theme_constant_override("h_separation",15)
+	grid.add_theme_constant_override("v_separation",15)
+	v.add_child(grid)
+	for i in range(C.QUESTS.size()):
+		var task:Array=C.QUESTS[i]
+		var done:bool=i in game.sim.medals
+		var b:=button("",func():start_quest(i))
+		b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		b.size_flags_vertical=Control.SIZE_EXPAND_FILL
+		grid.add_child(b)
+		var art:=TextureRect.new()
+		art.texture=photo(i)
+		art.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		art.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+		art.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		place(art,b,Vector2.ZERO,Vector2(17,17),Vector2(54,48))
+		place(label(C.LOCATIONS[i].name,15,MUTED),b,Vector2.ZERO,Vector2(84,13),Vector2(266,24))
+		place(heavy(task[1],19,GOLD if done else LIGHT),b,Vector2.ZERO,Vector2(84,37),Vector2(248,29))
+		place(label(task[2],17,LIGHT),b,Vector2.ZERO,Vector2(18,76),Vector2(340,24))
+		place(label("Медаль получена" if done else C.RODS[task[3]].name,15,GREEN),b,Vector2(0,1),Vector2(18,-45),Vector2(315,28))
+		symbol(b,8 if done else 4,Vector2(333,32),25,GOLD)
+
+func start_quest(id:int) -> void:
+	if game.sim.state!=game.sim.State.READY:return
+	game.sim.kit(id)
+	if game.session and game.sim.location==id:game.gear.rebuild(game.sim.rod,game.sim.reel,game.sim.lure)
+	await enter(id,1)
+	if game.session and game.sim.location==id:game.tell(C.QUESTS[id][2])
 
 func show_locations() -> void:
 	var v:=screen("locations","Выбери водоём")
@@ -464,13 +503,14 @@ func show_locations() -> void:
 		fill(art)
 		art.mouse_filter=Control.MOUSE_FILTER_IGNORE
 		fade(clip,Color("06191a00"),Color("031415fd"),true)
-		var tag:=label(Geo.TAGS[i]+"    ·    7 точек",15,LIGHT)
+		var tag:=label(Geo.TAGS[i]+"  ·  7 точек",15,LIGHT)
 		tag.add_theme_stylebox_override("normal",style(Color("0b2427cf"),Color("ffffff29"),18))
-		place(tag,card,Vector2.ZERO,Vector2(18,19),Vector2(160,36))
-		place(heavy(d.name,21,LIGHT),card,Vector2(0,1),Vector2(21,-90),Vector2(340,36))
-		place(label(d.region,14,MUTED),card,Vector2(0,1),Vector2(21,-49),Vector2(340,24))
+		place(tag,card,Vector2.ZERO,Vector2(16,14),Vector2(160,36))
+		place(heavy(d.name,21,LIGHT),card,Vector2(0,1),Vector2(21,-79),Vector2(340,36))
+		place(label(d.region,14,MUTED),card,Vector2(0,1),Vector2(21,-42),Vector2(340,24))
+		if i in game.sim.medals:symbol(card,8,Vector2(327,18),27,GOLD)
 		var arrow:=label("→",23,GOLD)
-		place(arrow,card,Vector2.ONE,Vector2(-45,-91),Vector2(40,34))
+		place(arrow,card,Vector2.ONE,Vector2(-45,-78),Vector2(40,34))
 
 func choose_peg(i:int) -> void:
 	loaded_id=i
@@ -511,7 +551,11 @@ func choose_peg(i:int) -> void:
 		var dist:=label("Здесь" if current else "%d м"%int(Geo.PEG_X[k]+180.),16,Color("113431") if current or (not chart.active and k==1) else MUTED)
 		place(dist,dest,Vector2(1,.5),Vector2(-82,-14),Vector2(78,28))
 		c.add_child(dest)
-	c.add_child(button("Другой водоём",show_locations,0,52))
+	var travel:=hbox(c,9)
+	travel.add_child(button("На пирс",func():enter(i,Geo.nearest(chart.here) if chart.active else 1,true),163,52))
+	var other:=button("Водоёмы",show_locations,0,52)
+	other.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	travel.add_child(other)
 
 func show_pegs() -> void:
 	if game.sim.state==game.sim.State.READY:choose_peg(game.sim.location)
@@ -520,7 +564,7 @@ func show_pause() -> void:
 	var m:=modal_start("pause",.38)
 	var s=game.sim
 	var card:=PanelContainer.new()
-	place(card,m,Vector2(.5,.5),Vector2(-357,-211),Vector2(714,422))
+	place(card,m,Vector2(.5,.5),Vector2(-357,-232),Vector2(714,464))
 	card.add_theme_stylebox_override("panel",style(Color("0a2223fa"),Color(.66,.79,.78,.28),20))
 	var stack:=vbox(card,14)
 	stack.alignment=BoxContainer.ALIGNMENT_CENTER
@@ -536,6 +580,8 @@ func show_pause() -> void:
 	title.add_child(label("П А У З А    /    %02d:%02d"%[int(s.play_time/60.),int(s.play_time)%60],15,GOLD))
 	title.add_child(label(C.LOCATIONS[s.location].name,26))
 	title.add_child(label("Забросы  %d     Поклёвки  %d     Улов  %d"%[s.casts,s.bites,session_fish()],17,MUTED))
+	if s.state==s.State.READY:
+		stack.add_child(button("Задания   /   "+("Медаль получена" if s.location in s.medals else C.QUESTS[s.location][2]),show_quests,0,47))
 	stack.add_child(button("Продолжить рыбалку",resume,0,60,true))
 	var grid:=GridContainer.new()
 	grid.columns=2
@@ -604,15 +650,15 @@ func preview(view:HBoxContainer) -> void:
 	gear.handle.rotation.x=PI+.61
 	gear.rotor.rotation.z=1.22
 	gear.lure_node.rotation.x=.24
-	preview_center=[Vector3(0,-.045,-.238),gear.reel_root.position+Vector3(-.011,-.061,-.008),Vector3.ZERO][tab]
-	preview_scale=[.70,.316,.154][tab]
+	preview_center=[gear.reel_root.position+Vector3(0,-.043,.004),gear.reel_root.position+Vector3(-.011,-.061,-.008),Vector3.ZERO][tab]
+	preview_scale=[.55 if gear.seat<.23 else .83,.316,.154][tab]
 	orbit=[-.1,-.48,-.37][tab]
 	zoom=1.
 	update_view()
 	picture.gui_input.connect(rotate_view)
 	var row:=hbox(box,8)
 	row.add_child(button("−",func():zoom=minf(zoom+.18,1.55);update_view(),54,51))
-	var tip:=label("Вращай пальцем",17,MUTED)
+	var tip:=label(C.PROFILES[game.sim.rod][4] if tab==0 else "Вращай пальцем",16,LIGHT)
 	tip.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	tip.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	row.add_child(tip)
@@ -652,10 +698,18 @@ func show_gear() -> void:
 	var list:=vbox(scroll,8)
 	list.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	var items:Array=[C.RODS,C.REELS,C.LURES][tab]
-	for i in range(items.size()):
+	var order:=range(items.size())
+	if tab==0:order=[7,8,5,6,0,1,2,3,4]
+	if tab==2:order.sort_custom(func(a,b):return s.fits(a) and not s.fits(b))
+	for i in order:
 		var d:Dictionary=items[i]
 		var card:=panel(list)
 		var h:=hbox(card,14)
+		if tab==0:
+			var stripe:=ColorRect.new()
+			stripe.custom_minimum_size.x=5.
+			stripe.color=Color(C.PROFILES[i][3])
+			h.add_child(stripe)
 		var column:=vbox(h,2)
 		column.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 		var title:String=d.name
@@ -668,16 +722,24 @@ func show_gear() -> void:
 				title="Shimano "+title
 				hint="%.1f : 1    /    %.0f см за оборот    /    %d г"%[d.ratio,d.pick*100,d.mass]
 			2:
-				hint="%.1f г    /    %s"%[d.mass,d.hint]
+				hint="%.2f г    /    %s"%[d.mass,d.hint]
 				if d.mass>C.RODS[s.rod].test or d.mass<C.RODS[s.rod].low:hint+="  ·  Вне теста"
 		column.add_child(label(title,18))
 		column.add_child(label(hint,17,MUTED))
 		var chosen:bool=i==[s.rod,s.reel,s.lure][tab]
 		var use:=button("Установлено" if chosen else "Выбрать",func():equip(i),148,57,chosen)
+		if tab==2 and not s.fits(i):
+			use.disabled=true
+			use.text="Вне теста"
+			hint="%.2f г   /   Выбери другой спиннинг"%d.mass
+			column.get_child(-1).text=hint
 		h.add_child(use)
 
 func equip(i:int) -> void:
+	if tab==2 and not game.sim.fits(i):return
 	game.sim.set(["rod","reel","lure"][tab],i)
+	if tab==0 and not game.sim.fits(game.sim.lure):
+		game.sim.lure=8 if i==7 else (12 if i==8 else 0)
 	game.selected=false
 	if game.session:game.gear.rebuild(game.sim.rod,game.sim.reel,game.sim.lure)
 	game.sim.save()
@@ -779,9 +841,10 @@ func show_catch() -> void:
 	v.add_child(label("%.2f кг"%s.fish_weight,44,GOLD))
 	v.add_child(label(C.LURES[s.lure].name+"   /   %.1f м"%s.last_cast,18))
 	v.add_child(label("Борьба   %.1f с   ·   Отдано   %.1f м"%[s.elapsed,s.slipped],16,MUTED))
+	if s.earned:v.add_child(heavy("Медаль   /   "+C.QUESTS[s.location][1],17,GOLD))
 	v.add_child(amber(button("Отпустить",func():game.release(),0,62)))
 
-func enter(id:int,peg:int) -> void:
+func enter(id:int,peg:int,pier:=false) -> void:
 	if not game.session or game.sim.location!=id:
 		var wait:=modal_start("loading",1.)
 		var art:=TextureRect.new()
@@ -800,6 +863,9 @@ func enter(id:int,peg:int) -> void:
 		game.relocate(peg)
 		resume()
 	else:game.start_session(id,peg)
+	if pier:
+		game.to_pier()
+		game.tell("Ты на пирсе. Для выхода иди в сторону берега.")
 
 func show_stats() -> void:
 	var s=game.sim

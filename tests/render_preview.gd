@@ -27,6 +27,8 @@ func run() -> void:
 	root.add_child(game)
 	await process_frame
 	await shot("01-menu")
+	game.ui.show_quests()
+	await shot("21-quests")
 	game.ui.show_locations()
 	await shot("07-map")
 	game.ui.choose_peg(4)
@@ -46,6 +48,13 @@ func run() -> void:
 	game.ui.tab=0
 	game.ui.show_gear()
 	await shot("09-rod")
+	game.sim.rod=8
+	game.sim.lure=10
+	game.ui.show_gear()
+	await shot("22-air")
+	game.sim.rod=7
+	game.ui.show_gear()
+	await shot("23-zero")
 	game.ui.tab=1
 	game.ui.show_gear()
 	await shot("08-tackle")
@@ -77,7 +86,7 @@ func run() -> void:
 	await shot("11-strike")
 	game.sim.hook()
 	game.sim.fish_id=1
-	game.sim.fish_weight=3.25
+	game.sim.fish_weight=1.
 	game.sim.next_run=0.
 	game.sim.tick(.23)
 	game.sim.tick(.23)
@@ -92,7 +101,7 @@ func run() -> void:
 		game.catch_fish()
 		await shot(["04-perch","05-pike","12-zander","13-chub","14-ide","15-asp"][i])
 		game.release()
-	for i in range(6):
+	for i in range(9):
 		if i!=0:game.start_session(i,1)
 		else:game.relocate(1)
 		game.toast_until=0.
@@ -102,6 +111,13 @@ func run() -> void:
 		game.ui.hud.visible=true
 		game.gear.visible=true
 		if i==4:await shot("06-river")
+		if i==6:
+			game.to_pier()
+			game.world.walk_to(game.world.foot+Vector2.DOWN*3.)
+			game.pitch=-.27
+			game.world.move_camera(game.yaw,game.pitch,0.)
+			game.ui.sync()
+			await shot("24-pier")
 	game.relocate(6)
 	await shot("18-east")
 	game.audio.toggle()

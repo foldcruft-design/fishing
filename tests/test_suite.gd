@@ -154,11 +154,50 @@ func run() -> void:
 			trial.tick(.1)
 		if trial.state==S.State.FIGHT:auto_count+=1
 	print("BITE_TRIAL: ",trial.bites," bites in ",trial.casts," retrieves")
-	check(trial.bites>125 and trial.bites<230 and auto_count==0 and trial.total==0,"empty casts and zero auto-hook")
+	check(trial.bites==300 and trial.missed==300 and auto_count==0 and trial.total==0,"one bite per retrieve and zero auto-hook")
 	check(trial.pressure_at(trial.mark)<trial.pressure_at(trial.mark+Vector3.RIGHT*20),"repeated cast pressure")
+	for rate in [.14,.36,1.]:
+		var pike:=fight(1.,.48)
+		pike.rod=7
+		pike.distance=14.
+		pike.range_start=14.
+		pike.mark=Vector3.FORWARD*14.
+		pike.position=pike.mark
+		pike.next_run=.45
+		for i in range(2500):
+			if pike.state!=S.State.FIGHT:break
+			pike.wind(rate)
+			pike.tick(.05)
+		print("NANO_PIKE: ",rate," => ",pike.elapsed," s, ",pike.slipped," m")
+		check(pike.total==1 and pike.elapsed>=59.5 and pike.elapsed<120. and pike.slipped>4.,"Nano Zero pike fight "+str(rate))
+	var perch:=fight(.09,.48)
+	perch.rod=7
+	perch.fish_id=0
+	simulate(perch,.43)
+	var deep_bend:float=perch.rod_bend()
+	perch.rod=4
+	check(deep_bend>1. and deep_bend>perch.rod_bend()*2.,"tiny perch loads solid tip")
+	for id in range(C.LOCATIONS.size()):
+		var mission:=S.new()
+		mission.location=id
+		mission.fish_id=C.QUESTS[id][0]
+		mission.kit(id)
+		mission.award()
+		mission.award()
+		check(mission.fits(mission.lure) and mission.medals==[id] and not mission.earned and mission.fish_id in C.LOCATIONS[id].species and mission.fish_id in C.LURES[mission.lure].fish,"unique achievable mission "+str(id))
+	for range_m in [2.,2.15,5.,15.]:
+		var sprint:=S.new()
+		sprint.cast(tip,Vector3(0,.035,-range_m),edge)
+		sprint.launch(tip)
+		for j in range(28):
+			sprint.wind(TAU*2.)
+			sprint.tick(.25)
+		check(sprint.bites==1 and sprint.missed==1 and sprint.state==S.State.READY,"fast short retrieve "+str(range_m))
 	var game:Node=load("res://main.tscn").instantiate()
 	game.sim.persistence=false
 	root.add_child(game)
+	await process_frame
+	game.ui.show_quests()
 	await process_frame
 	game.ui.show_locations()
 	await process_frame
@@ -172,7 +211,7 @@ func run() -> void:
 	game.ui.show_journal()
 	check(game.sim.journal[0].kg==.61,"sort preserves legacy journal order")
 	game.ui.show_home()
-	for i in range(6):
+	for i in range(C.LOCATIONS.size()):
 		game.start_session(i,1)
 		await process_frame
 		check(game.world.ground.get_shader_parameter("hd")==true,"PBR biome "+str(i))
@@ -189,6 +228,16 @@ func run() -> void:
 		check(safe and game.world.foot.x==180.,"360 m walk "+str(i))
 		game.world.walk_to(Vector2(-400.,-400.))
 		check(game.world.foot.x==-180.,"western limit "+str(i))
+		for jetty in S.Geo.PIERS[i]:
+			var dx:float=jetty[0]
+			var dz:float=game.world.shore(dx)
+			game.world.walk_to(Vector2(dx,dz+2.))
+			for j in range(250):game.world.walk_to(game.world.foot+Vector2.UP*.1)
+			check(game.world.on_deck() and absf(game.world.foot.y-(dz-jetty[1]))<.5,"walk to end of pier "+str(dx))
+			var line_start:Vector3=game.edge()
+			check(game.world.clear_cast(line_start,line_start+Vector3.FORWARD*6.) and not game.world.clear_cast(line_start,line_start+Vector3.BACK*2.),"cast off pier "+str(dx))
+			for j in range(250):game.world.walk_to(game.world.foot+Vector2.DOWN*.1)
+			check(not game.world.on_deck() and game.world.foot.y>dz,"walk off pier "+str(dx))
 		check(game.world.landmarks.kinds>0,"landmark geometry "+str(i))
 		game.relocate(1)
 		game.sim.rod=0
@@ -198,6 +247,8 @@ func run() -> void:
 		check(not game.pick(game.world.camera.unproject_position(Vector3(0,8,-2))),"sky blocked")
 		game.world.walk_to(Vector2(4.,-30.))
 		check(game.world.foot.y>game.world.shore(4.),"shore limit")
+	game.to_pier()
+	check(game.world.on_deck() and game.edge().z<game.world.shore(game.world.foot.x)-3.,"direct pier travel")
 	game.relocate(1)
 	var stick:Control=game.ui.stick
 	touch(stick,0,stick.size*.5,true)
@@ -213,6 +264,11 @@ func run() -> void:
 	touch(stick,0,stick.size*.5,false)
 	check(not stick.sprint,"release sprint")
 	game.relocate(1)
+	game.ui.tab=0
+	for k in range(C.RODS.size()):
+		game.ui.equip(k)
+		check(game.sim.fits(game.sim.lure) and absf(game.gear.seat-.001*C.PROFILES[k][0])<.001,"grip and compatible lure "+str(k))
+		await process_frame
 	for i in range(3):
 		game.ui.tab=i
 		game.ui.show_gear()

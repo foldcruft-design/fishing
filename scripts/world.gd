@@ -62,7 +62,7 @@ func height_at(x:float,z:float) -> float:
 
 func setup(l:Dictionary) -> void:
 	location=l
-	region=[43,105,83,222,151,336].find(int(l.seed))
+	region=[43,105,83,222,151,336,613,714,815].find(int(l.seed))
 	rng.seed=int(l.seed)
 	environment()
 	terrain()
@@ -222,6 +222,7 @@ func vegetation() -> void:
 		var far := i < int(location.trees)*2.55
 		var x := rng.randf_range(-450,450) if far else rng.randf_range(-235,235)
 		var z := far_shore(x)-rng.randf_range(1.3,36.0) if far else shore(x)+rng.randf_range(27,65)
+		if far and region==7 and absf(x)<88.:continue
 		if far and region==2 and sin(x*.047)<.56 and i%18!=0:continue
 		if far and region==0 and absf(x)<85. and i%6!=0:continue
 		if far and region==5 and sin(x*.096)<-.52:continue
@@ -234,7 +235,7 @@ func vegetation() -> void:
 		var size:=rng.randf_range(3.,7.5) if region==2 else rng.randf_range(5.1,14.8)*(1.03+0.29*sin(x*.053+location.seed))
 		var r:=rng.randf()
 		var tree_type:=0
-		if int(location.seed) in [222,105]:tree_type=1 if r<0.76 else 0
+		if int(location.seed) in [222,105,613,815]:tree_type=1 if r<0.76 else 0
 		elif int(location.seed) in [83,336]:tree_type=2 if r<0.63 else 0
 		else:tree_type=1 if r<0.34 else (2 if r>0.84 else 0)
 		var w:float=size*([0.71,0.60,1.05][tree_type])
@@ -374,8 +375,8 @@ func grass_and_stones() -> void:
 	var rock:=SphereMesh.new()
 	rock.radial_segments=8
 	rock.rings=4
-	var mat:=G.mat(Color.WHITE)
-	mat.vertex_color_use_as_albedo=true
+	var mat:=ShaderMaterial.new()
+	mat.shader=preload("res://shaders/river.gdshader")
 	G.batch(self,rock,mat,stone_t,stone_c)
 
 func update_weather(mode:int) -> void:
@@ -412,7 +413,12 @@ func move_camera(new_yaw:float,new_pitch:float,new_zoom:float) -> void:
 	yaw=new_yaw
 	pitch=clampf(new_pitch,-1.30,1.15)
 	zoom=clampf(new_zoom,0,1)
-	camera.position=Vector3(foot.x,height_at(foot.x,foot.y)+eye_height+bob,foot.y)
+	var floor_y:=height_at(foot.x,foot.y)
+	var dock:=pier_at(foot)
+	if dock.has_area():
+		var entry:=smoothstep(0.,1.24,dock.end.y-foot.y)
+		floor_y=lerpf(floor_y,.504,entry)
+	camera.position=Vector3(foot.x,floor_y+eye_height+bob,foot.y)
 	camera.rotation=Vector3(pitch-0.09,yaw,0)
 	camera.fov=lerpf(64.0,40.0,zoom)
 
@@ -433,6 +439,7 @@ func ripple(p:Vector3) -> void:
 		velocities.append(Vector3(rng.randf_range(-0.65,0.65),rng.randf_range(0.6,1.75),rng.randf_range(-0.65,0.65)))
 	splashes.append({"node":effect,"age":0.0,"drops":drops,"vel":velocities})
 func tick(delta:float) -> void:
+	landmarks.rock_boats(delta)
 	ripple_time+=delta
 	water_mat.set_shader_parameter("ripple_age",ripple_time)
 	reflect_clock+=delta
@@ -452,13 +459,32 @@ func tick(delta:float) -> void:
 
 
 # A continuous walking strip follows the same heightfield that draws the visible bank.
+func pier_at(point:Vector2) -> Rect2:
+	if is_instance_valid(landmarks):
+		for rect in landmarks.blocked:
+			if rect.has_point(point):return rect
+	return Rect2()
+
+func on_deck() -> bool:
+	var dock:=pier_at(foot)
+	return dock.has_area() and foot.y<dock.end.y-1.23
+
 func walk_to(p:Vector2) -> void:
 	p.x=clampf(p.x,-Geo.LIMIT,Geo.LIMIT)
-	p.y=clampf(p.y,shore(p.x)+.35,shore(p.x)+26.)
-	for obstacle in trunks:
-		var delta:=p-obstacle
-		if delta.length()<.48:p=obstacle+delta.normalized()*.48
-	p.y=clampf(p.y,shore(p.x)+.35,shore(p.x)+26.)
+	var dock:=pier_at(foot)
+	# Lock the sides only over water. Travel and shore spawns remain free.
+	if dock.has_area() and p.distance_to(foot)<.8 and foot.y<dock.end.y-.87:
+		p.x=clampf(p.x,dock.position.x+.29,dock.end.x-.29)
+		p.y=maxf(p.y,dock.position.y+.26)
+	elif not pier_at(p).has_area() or p.distance_to(foot)>.8:
+		p.y=clampf(p.y,shore(p.x)+.35,shore(p.x)+26.)
+		for obstacle in trunks:
+			var delta:=p-obstacle
+			if delta.length()<.48:p=obstacle+delta.normalized()*.48
+		p.y=clampf(p.y,shore(p.x)+.35,shore(p.x)+26.)
+	else:
+		dock=pier_at(p)
+		if p.y<dock.end.y-.87:p.x=clampf(p.x,dock.position.x+.29,dock.end.x-.29)
 	foot=p
 	for group in foliage_sections:
 		group[0].visible=absf(p.x-group[1])<54.
@@ -469,7 +495,7 @@ func near_grove() -> void:
 	var foliage:=ShaderMaterial.new()
 	foliage.shader=preload("res://shaders/tree.gdshader")
 	foliage.set_shader_parameter("foliage",texture_tree)
-	foliage.set_shader_parameter("tile",Vector2(.5,0) if region in [1,3] else Vector2.ZERO)
+	foliage.set_shader_parameter("tile",Vector2(.5,0) if region in [1,3,6,8] else Vector2.ZERO)
 	foliage.set_shader_parameter("brightness",.67)
 	var cards:Array[Transform3D]=[]
 	for i in range(136):
@@ -497,11 +523,11 @@ func near_grove() -> void:
 	G.batch(self,quad,foliage,cards)
 
 func opening(x:float) -> bool:
-	return absf(x-Geo.PEG_X[Geo.nearest(x)])<4.2 or region==3 or (region==0 and sin(x*.064)>.14)
+	return absf(x-Geo.nearest_pier(region,x)[0])<1.38 or absf(x-Geo.PEG_X[Geo.nearest(x)])<4.2 or region==3 or (region==0 and sin(x*.064)>.14)
 
 func details() -> void:
 	var id:=int(location.seed)
-	if id in [151,222,105]:
+	if region>=0:
 		var rock:=SphereMesh.new()
 		rock.radial_segments=12
 		rock.rings=7
@@ -512,17 +538,26 @@ func details() -> void:
 			var r:=rng.randf_range(.16,.88) if id==151 else rng.randf_range(.1,.45)
 			if opening(x) and i%6!=0:continue
 			stones.append(Transform3D(Basis(Vector3.UP,rng.randf()*PI).scaled_local(Vector3(r*1.7,r*.73,r)),Vector3(x,-r*.12,z)))
+		for group in range(13):
+			var cx:=rng.randf_range(-177.,177.)
+			if region==3 and group==0:cx=6.1
+			if absf(cx-Geo.nearest_pier(region,cx)[0])<2.1:continue
+			for i in range(14):
+				var r:=rng.randf_range(.17,.95)*(1. if i<4 else .41)
+				var x:=cx+rng.randf_range(-1.6,1.6)
+				var z:=shore(x)+rng.randf_range(-2.2,.34)
+				stones.append(Transform3D(Basis(Vector3.UP,rng.randf()*PI).scaled_local(Vector3(r*1.52,r*.86,r)),Vector3(x,-r*.08,z)))
 		var stone:=ShaderMaterial.new()
 		stone.shader=preload("res://shaders/river.gdshader")
 		G.batch(self,rock,stone,stones)
-	if id in [336,83]:
+	if id in [336,83,815]:
 		var leaf:=CylinderMesh.new()
 		leaf.height=.01
 		leaf.top_radius=.12
 		leaf.bottom_radius=.12
 		leaf.radial_segments=12
 		var pads:Array[Transform3D]=[]
-		for j in range(42 if region==5 else 17):
+		for j in range(42 if region in [5,8] else 17):
 			var x:=rng.randf_range(-183.,183.)
 			if opening(x):continue
 			var z:=shore(x)-rng.randf_range(.45,4.6)
@@ -539,26 +574,6 @@ func details() -> void:
 		pad.shader=preload("res://shaders/river.gdshader")
 		pad.set_shader_parameter("pad",true)
 		G.batch(self,leaf,pad,pads)
-	if id==43:
-		for j in range(3):
-			var boat:=Node3D.new()
-			add_child(boat)
-			boat.position=Vector3([-38.,3.,59.][j],.08,-float(location.bank)*([.48,.29,.80][j]))
-			var sail:=G.mat(Color("eee8dc") if j!=1 else Color("f5e9d7"),.81)
-			G.ball(boat,Vector3(4.,.62,1.15),Vector3.ZERO,G.mat(Color(.25,.32,.37)),20)
-			G.tube(boat,Vector3.ZERO,Vector3.UP*5.,.04,sail)
-			G.ball(boat,Vector3(1.7,.58,1.),Vector3(0,.27,0),sail,24)
-			G.tube(boat,Vector3(0,4.7,.02),Vector3(-1.78,.22,.02),.013,sail)
-			if j==1:
-				boat.scale=Vector3.ONE*1.52
-				boat.rotation.y=-.3
-			var st:=SurfaceTool.new()
-			st.begin(Mesh.PRIMITIVE_TRIANGLES)
-			for p:Vector3 in [Vector3(.05,.5,0),Vector3(2,.5,.18),Vector3(.05,4.95,0),Vector3(-.06,.5,0),Vector3(-.06,4.1,0),Vector3(-1.4,.48,.12)]:st.add_vertex(p)
-			st.generate_normals()
-			sail.cull_mode=BaseMaterial3D.CULL_DISABLED
-			G.mesh(boat,st.commit(),sail)
-
 func reed_detail(tint:Color) -> ShaderMaterial:
 	var mat:=ShaderMaterial.new()
 	mat.shader=preload("res://shaders/gear.gdshader")
@@ -580,9 +595,11 @@ func section_grass(mesh:Mesh,mat:Material,poses:Array[Transform3D],colors:Array[
 		foliage_sections.append([batch,cell*24.+12.])
 
 func clear_cast(start:Vector3,aim:Vector3) -> bool:
+	var own:=pier_at(Vector2(start.x,start.z))
+	if pier_at(Vector2(aim.x,aim.z)).has_area():return false
 	for i in range(1,33):
 		var p:=start.lerp(aim,i/32.)
 		if p.z>=shore(p.x) or p.z<=far_shore(p.x):return false
 		for rect in landmarks.blocked:
-			if rect.has_point(Vector2(p.x,p.z)):return false
+			if rect!=own and rect.has_point(Vector2(p.x,p.z)):return false
 	return true

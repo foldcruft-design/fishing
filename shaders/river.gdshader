@@ -18,7 +18,7 @@ void vertex(){
 	}else{
 		vec3 v=VERTEX;
 		VERTEX*=.80+.35*noise(v.xz*4.4+variant*34.)+.07*noise(v.xy*16.);
-		VERTEX.y+=v.z*(variant-.5)*.51;
+		VERTEX.y=min(VERTEX.y,.24+variant*.2); VERTEX.y+=v.z*(variant-.5)*.51;
 		VERTEX.x+=v.y*.21;
 	}
 	p=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
@@ -35,7 +35,7 @@ void fragment(){
 		float v=noise(p.xz*19.+p.y*4.)*.52+noise(p.xy*93.)*.25+noise(p.xz*239.)*.23;
 		float wet=1.-smoothstep(.025,.076,p.y);
 		ALBEDO=mix(vec3(.23,.216,.19),vec3(.38,.37,.31),variant)*(.34+v*.78)*(1.-wet*.44);
-		ROUGHNESS=.89-.52*wet;
+		float vein=smoothstep(.945,.989,abs(sin(p.y*49.+p.x*7.+noise(p.xz*4.)*2.))); ALBEDO*=.86+vein*.22; ALBEDO=mix(ALBEDO,vec3(.101,.122,.049),smoothstep(.59,.82,noise(p.xz*7.))*.67*(1.-wet)); ROUGHNESS=.89-.52*wet;
 		SPECULAR=.29;
 	}
 }

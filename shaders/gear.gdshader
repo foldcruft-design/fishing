@@ -16,6 +16,12 @@ void fragment(){
 		vec2 q=p*vec2(50.0,90.0);
 		float w=sin((q.x+q.y)*3.14159)*sin((q.x-q.y)*3.14159);
 		pat=0.84+0.19*w+0.10*n(q*0.7);
+	}else if(kind==8){
+		vec2 uv=vec2(atan(loc.y,loc.x)*3.81972,loc.z*380.);
+		vec2 weave=vec2(uv.x+uv.y,uv.x-uv.y);
+		float strip=mod(floor(weave.x)+floor(weave.y),2.);
+		float thread=mix(weave.x,weave.y,strip);
+		pat=.44+.85*pow(abs(sin(thread*3.14159)),.63)+.25*strip+.08*sin(thread*25.);
 	}else if(kind==1){
 		vec2 q=p*vec2(80.0,42.0);
 		gray=n(q);

@@ -33,6 +33,9 @@ func _draw() -> void:
 			points.append(size)
 			points.append(Vector2(0,size.y))
 			draw_colored_polygon(points,Color("3a5240"))
+	for dock in Geo.PIERS[region]:
+		var start:=plot(dock[0],Geo.coast(region,dock[0]))
+		draw_line(start,start+Vector2.UP*dock[1]*1.35,Color("d9b786"),3.,true)
 	var font:=ThemeDB.fallback_font
 	for j in range(7):
 		var id:int=Geo.ORDER[j]

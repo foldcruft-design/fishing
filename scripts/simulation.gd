@@ -69,6 +69,26 @@ var direction:=1.
 var opposing:Callable
 var last_peg:=1
 var last_lake:=0
+var medals:=[]
+var earned:=false
+var max_bend:=0.
+
+func fits(idx:int) -> bool:
+	var grams:float=C.LURES[idx].mass
+	return grams>=C.RODS[rod].low and grams<=C.RODS[rod].test
+
+func nano() -> float:
+	return clampf((5.-float(C.RODS[rod].test))/3.5,0.,1.)
+
+func kit(id:int) -> void:
+	rod=C.QUESTS[id][3]
+	lure=C.QUESTS[id][4]
+
+func award() -> void:
+	var quest:Array=C.QUESTS[location]
+	earned=not medals.has(location) and fish_id==quest[0] and lure==quest[4]
+	if earned:medals.append(location)
+
 
 func rod_bend() -> float:
 	var flex:float=C.RODS[rod].flex
@@ -76,7 +96,9 @@ func rod_bend() -> float:
 	if state==State.FIGHT:
 		var leverage:=sqrt(fish_weight)*(.23+.17*fatigue)
 		load=tension*(.68+leverage)+.065*burst*fatigue
-	return clampf(.022+flex*load,.022,1.63)
+		# A thin solid tip loads under a perch, the mid-section joins on stronger runs.
+		load+=nano()*(.56*sqrt(tension)+.14*burst*fatigue)
+	return clampf(.022+flex*load,.022,2.1)
 
 func current_at(p:Vector3) -> float:
 	return Geo.flow(location,p.x,coast(p.x)-p.z)
@@ -94,8 +116,8 @@ func reset_session() -> void:
 	play_time=0.
 
 func sample_bite() -> float:
-	# Survival probability exp(-integrated hazard), including empty retrieves.
-	return -log(maxf(.000001,1.-rng.randf()))
+	# One opportunity per cast. Feeding conditions shift its position along the retrieve.
+	return rng.randf_range(.19,.83)
 
 func pressure_at(p:Vector3) -> float:
 	var crowd:=0.
@@ -168,7 +190,7 @@ func active() -> bool:
 
 # Only measured, unwrapped angular travel supplies line. No held-button path.
 func wind(radians:float) -> void:
-	if not active() or radians<=0.:return
+	if state==State.BITE or not active() or radians<=0.:return
 	var n:=radians/TAU*gain
 	turns+=n
 	pending+=n*float(C.REELS[reel].pick)
@@ -185,7 +207,7 @@ func miss() -> void:
 	state=State.RETRIEVE
 	elapsed=0.
 	interest=0.
-	trigger=sample_bite()+.06
+	trigger=INF
 	pressure*=.28
 	notice.emit("Рыба выплюнула приманку. Продолжай проводку.")
 
@@ -196,6 +218,8 @@ func hook() -> void:
 	payout=0.
 	slipped=0.
 	peak=0.
+	max_bend=0.
+	earned=false
 	burst=0.
 	next_run=rng.randf_range(.33,.9)
 	running=0.
@@ -228,6 +252,7 @@ func choose_fish() -> void:
 	var f:Dictionary=C.FISH[fish_id]
 	fish_weight=lerpf(f.min,f.max,pow(rng.randf(),2.1))
 	state=State.BITE
+	pending=0.
 	bites+=1
 	strike_time=rng.randf_range(.85,1.42)*(.91 if fish_id in [2,5] else 1.08)
 	elapsed=0.
@@ -286,6 +311,9 @@ func step(dt:float) -> void:
 		# Runs have species-specific duration. The clutch lets the spool turn even with a stationary handle.
 		var mass:=sqrt(fish_weight)
 		var strength:float=C.FISH[fish_id].strength*mass
+		var power:=nano()
+		var challenge:=power*clampf(mass,0.,1.35)
+		if fish_id==0:strength+=power*.22
 		next_run-=dt
 		running=maxf(0.,running-dt)
 		if next_run<=0. and fatigue>.16:
@@ -295,15 +323,20 @@ func step(dt:float) -> void:
 		burst=lerpf(burst,1. if running>0. else 0.,1.-exp(-dt*(9. if running>0. else 4.)))
 		var headshake:=sin(phase+elapsed*(9.8-mass*2.7))*.039+sin(elapsed*3.1+phase)*.046
 		var force:=strength*fatigue*(.305+burst*.63+headshake)+current*.065
+		force*=1.+.26*power
 		var clutch:=.075+drag*.96
 		var pull_load:=speed*(.038+mass*.039)
 		var strain:=minf(.045+force+pull_load+jerk*.16,clutch+.035+jerk*.075)
 		tension=lerpf(tension,strain,1.-exp(-dt*9.5))
+		max_bend=maxf(max_bend,rod_bend())
 		peak=maxf(tension,peak)
 		var slipping:=maxf(0.,force-clutch)
 		var stall:=smoothstep(.76*clutch,1.12*clutch,force)
 		var intake:=pull*(1.-stall)*clampf(1.-force*.54,.34,1.)
-		var outflow:=minf(dt*4.6,slipping*dt*3.4)
+		# Slipping drag limits effective line recovery even at high handle speed.
+		var reserve:=challenge*fatigue*float(C.FISH[fish_id].strength)
+		intake=minf(intake,dt*3.2/(1.+18.*reserve*reserve))
+		var outflow:=minf(dt*4.6,slipping*dt*3.4/(1.+power*1.65))
 		var capacity:=minf(65.,range_start+27.)
 		var old:=distance
 		distance=minf(capacity,distance+outflow-intake)
@@ -312,6 +345,7 @@ func step(dt:float) -> void:
 		spool_empty=distance>=capacity-.001 and slipping>.1
 		if spool_empty:tension=maxf(tension,1.06)
 		var exertion:=(.015+minf(2.4,speed)*.011+burst*.035+tension*.022)/(.83+mass*.38)
+		exertion/=1.+challenge*float(C.FISH[fish_id].strength)*3.3
 		fatigue=maxf(.065,fatigue-dt*exertion)
 		overload=maxf(0.,overload+dt*(1. if tension>.94+(1.-float(C.RODS[rod].flex))*.15 else -1.65))
 		slack=maxf(0.,slack+dt*(1. if speed<.08 and tension<.26 and payout<.04 else -2.))
@@ -329,7 +363,8 @@ func step(dt:float) -> void:
 			state=State.LANDED
 			total+=1
 			best=maxf(best,fish_weight)
-			journal.push_front({"fish":fish_id,"kg":fish_weight,"lake":location,"lure":lure,"cast":last_cast,"spot":last_peg,"paid_out":slipped,"time":elapsed,"peak":peak})
+			award()
+			journal.push_front({"rod":rod,"bend":max_bend,"fish":fish_id,"kg":fish_weight,"lake":location,"lure":lure,"cast":last_cast,"spot":last_peg,"paid_out":slipped,"time":elapsed,"peak":peak})
 			if journal.size()>100:journal.pop_back()
 			landed.emit()
 			return
@@ -369,8 +404,9 @@ func step(dt:float) -> void:
 			fit=.55+.88*fit/C.LOCATIONS[location].species.size()
 			var quality:=.12+rhythm*.36+clampf(technique,0.,1.3)*.52
 			var travel:=pull+dt*jerk*.55
-			interest+=travel*.042*quality*cover*pressure*feeding*fit*(1.+weather*.04)
-			if travel>0. and interest>=trigger and distance>1.8:choose_fish()
+			var activity:=quality*cover*pressure*feeding*fit*(1.+weather*.04)
+			interest+=(pull+travel*minf(1.3,activity)*.56)/maxf(.42,range_start-1.55)
+			if travel>0. and interest>=trigger:choose_fish()
 	var axis:=(mark-anchor).normalized()
 	position=anchor+axis*distance+Vector3(-axis.z,0,axis.x)*lateral
 	position.z=minf(position.z,coast(position.x)-.15)
@@ -381,7 +417,7 @@ func step(dt:float) -> void:
 func save() -> void:
 	if not persistence:return
 	var f:=FileAccess.open("user://spin.json",FileAccess.WRITE)
-	if f:f.store_string(JSON.stringify({"last_lake":last_lake,"last_peg":last_peg,"total":total,"best":best,"journal":journal,"rod":rod,"reel":reel,"lure":lure,"gain":gain,"drag":drag}))
+	if f:f.store_string(JSON.stringify({"medals":medals,"last_lake":last_lake,"last_peg":last_peg,"total":total,"best":best,"journal":journal,"rod":rod,"reel":reel,"lure":lure,"gain":gain,"drag":drag}))
 
 func restore() -> void:
 	if not persistence:return
@@ -397,4 +433,9 @@ func restore() -> void:
 	drag=clampf(float(d.get("drag",.48)),.1,.95)
 	total=int(d.get("total",0))
 	best=float(d.get("best",0))
+	medals.clear()
+	if d.get("medals") is Array:
+		for id in d.medals:
+			if id is float or id is int:
+				if int(id)>=0 and int(id)<C.QUESTS.size() and not medals.has(int(id)):medals.append(int(id))
 	if d.get("journal") is Array:journal=d.journal

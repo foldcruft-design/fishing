@@ -81,7 +81,7 @@ func relocate(peg:int) -> void:
 	sim.last_peg=peg
 	sim.save()
 	world.walk_to(Vector2(x,world.shore(x)+1.2))
-	yaw=[-.34,.28,.21,-.37,-.52,-.06][sim.location] if peg==1 else atan2(world.shore(x+.5)-world.shore(x-.5),1.)*.56
+	yaw=[-.34,.28,.21,-.37,-.52,-.06,-.22,.07,.29][sim.location] if peg==1 else atan2(world.shore(x+.5)-world.shore(x-.5),1.)*.56
 	pitch=-.104
 	world.bob=0.
 	motion=Vector2.ZERO
@@ -111,7 +111,21 @@ func tell(msg:String) -> void:
 	ui.toast.text=msg
 	toast_until=clock+3.45
 
+func to_pier() -> void:
+	if not session or sim.state!=sim.State.READY:return
+	var dock:=Geo.nearest_pier(sim.location,world.foot.x)
+	world.foot=Vector2(dock[0],world.shore(dock[0])-dock[1]+.64)
+	sim.last_peg=Geo.nearest(world.foot.x)
+	selected=false
+	motion=Vector2.ZERO
+	yaw=0.
+	pitch=-.12
+	world.move_camera(yaw,pitch,0.)
+	visual(.016)
+	world.update_reflection()
+
 func edge() -> Vector3:
+	if world.on_deck():return Vector3(world.foot.x,.035,minf(world.foot.y,world.shore(world.foot.x)-.08))
 	return Vector3(world.foot.x,.035,world.shore(world.foot.x)-.08)
 
 func tap_water(p:Vector2) -> void:
@@ -197,7 +211,7 @@ func _physics_process(dt:float) -> void:
 			var step:Vector2=motion*dt
 			# Strafe along the waterline when facing open water; diagonal input still leaves the bank.
 			var steer:Vector2=keys+ui.stick.axis
-			if absf(steer.y)<.13 and absf(steer.x)>.35 and absf(yaw)<.85 and world.foot.y-world.shore(world.foot.x)<3.6:
+			if not world.on_deck() and absf(steer.y)<.13 and absf(steer.x)>.35 and absf(yaw)<.85 and world.foot.y-world.shore(world.foot.x)<3.6:
 				step.y=world.shore(world.foot.x+step.x)-world.shore(world.foot.x)
 			world.walk_to(world.foot+step)
 			sim.last_peg=Geo.nearest(world.foot.x)

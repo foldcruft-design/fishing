@@ -52,6 +52,9 @@ void fragment(){
 	if(region==3){shallow*=vec3(1.54,1.67,1.58);deep=mix(vec3(.085,.42,.41),vec3(.016,.14,.25),smoothstep(4.,37.,shore_d));}
 	if(region==2){deep*=vec3(1.41,.84,.64);shallow*=vec3(1.,.83,.56);}
 	if(region==5){deep*=vec3(.61,.76,.55);}
+	if(region==6){deep=mix(vec3(.048,.32,.33),vec3(.017,.095,.23),smoothstep(3.,22.,shore_d));}
+	if(region==7){deep*=vec3(.78,.89,1.16);shallow*=vec3(.77,.85,.98);}
+	if(region==8){deep*=vec3(.57,.84,.64);shallow*=vec3(.98,1.15,.88);}
 	if(region==4){deep+=vec3(.13)*smoothstep(.76,.97,n(p*vec2(.7,12.)))*smoothstep(1.,4.,shore_d);}
 	vec3 base=mix(shallow,deep,near_depth);
 	float wash=shore_d+n(w.xz*4.)*.15+.039*sin(TIME*2.+w.x*5.);
