@@ -32,11 +32,11 @@ var hour:=-1.
 var previous_target:=Vector3.INF
 var marker_tap:=-10.
 var pressed_at:=0.
-var swiped:=false
-var press_pitch:=0.
-var press_yaw:=0.
+var last_pos:=Vector2.ZERO
+var swipe_strike:=false
 
 func _ready() -> void:
+	Input.use_accumulated_input=false
 	Engine.max_fps=60
 	sim.restore()
 	audio=Audio.new()
@@ -54,8 +54,7 @@ func start_session(id:int,peg:=1) -> void:
 	session=false
 	previous_target=Vector3.INF
 	if is_instance_valid(world):
-		remove_child(world)
-		world.queue_free()
+		world.free()
 	sim.reset_session()
 	session_start_count=sim.total
 	sim.hour=hour
@@ -64,8 +63,7 @@ func start_session(id:int,peg:=1) -> void:
 	add_child(world)
 	world.quality=quality
 	world.clock=C.HOURS[id] if hour<0 else hour
-	world.setup(C.LOCATIONS[id])
-	world.update_weather(sim.weather)
+	world.setup(C.LOCATIONS[id],sim.weather)
 	sim.shoreline=world.shore
 	sim.opposing=world.far_shore
 	gear=Gear.new()
@@ -103,8 +101,7 @@ func stop() -> void:
 	sim.shoreline=Callable()
 	sim.opposing=Callable()
 	if is_instance_valid(world):
-		remove_child(world)
-		world.queue_free()
+		world.free()
 	world=null
 	gear=null
 	ui.show_home()
@@ -190,6 +187,8 @@ func cast() -> void:
 	if not selected or sim.state!=sim.State.READY:return
 	if sim.cast(gear.tip,aim,edge()):
 		previous_target=aim
+		ui.marker.visible=false
+		marker_tap=-10.
 		sim.from_pier=world.on_deck()
 		selected=false
 		motion=Vector2.ZERO
@@ -201,7 +200,7 @@ func catch_fish() -> void:
 	audio.set_reeling(false)
 	audio.play_fx("splash")
 	sim.save()
-	gear.show_fish(sim.fish_id,sim.fish_weight)
+	if not is_instance_valid(gear.fish):gear.show_fish(sim.fish_id,sim.fish_weight)
 	gear.rod_root.visible=false
 	gear.lure_node.visible=false
 	gear.draw_line(Vector3.ZERO,0.,false)
@@ -235,6 +234,9 @@ func _physics_process(dt:float) -> void:
 			sim.last_peg=Geo.nearest(world.foot.x)
 			stride+=dt*minf(4.,motion.length())*4.7
 		world.bob=sin(stride)*minf(4.,motion.length())*.007
+	if sim.state==sim.State.FIGHT and absf(ui.rod_pad.axis.x)>.28:
+		sim.lean(ui.rod_pad.axis.x)
+		sim.brace_timer=.09
 	world.move_camera(yaw,pitch,0.)
 	sim.tick(dt)
 	if sim.state==sim.State.SWING and sim.elapsed>=.32:sim.launch(gear.tip)
@@ -250,7 +252,7 @@ func _process(dt:float) -> void:
 	visual(minf(dt,.05))
 	ui.marker_tick()
 	ui_time+=dt
-	if ui_time>.065 or last_state!=sim.state:
+	if ui_time>=(.032 if sim.active() else .08) or last_state!=sim.state:
 		ui_time=0.
 		last_state=sim.state
 		ui.sync()
@@ -260,17 +262,20 @@ func visual(dt:float) -> void:
 	var bend:=sim.rod_bend()
 	var y:=yaw+.32
 	if sim.state==sim.State.SWING:
-		a+=sin(sim.elapsed/.32*PI)*1.13
-		bend+=.15
+		var phase:=clampf(sim.elapsed/.32,0.,1.)
+		a+=pow(sin(phase*PI),2.)*.88
+		bend+=.14*sin(phase*TAU)
 	elif sim.state==sim.State.FLIGHT:
-		bend+=cos(sim.elapsed*24.)*.2*exp(-sim.elapsed*5.)
+		bend+=sin(sim.elapsed*27.)*.078*exp(-sim.elapsed*9.)
 	elif sim.active():
-		a+=.125+sim.jerk*.42+(.26+sim.burst*.075 if sim.state==sim.State.FIGHT else 0.)
-		if sim.state==sim.State.FIGHT:
-			a+=.125*maxf(0.,bend-1.)
-			a+=sim.shake*.036
-			y-=sim.brace*.44
-	gear.tracking=sim.active()
+		var axis:Vector2=ui.rod_pad.axis
+		var fighting:=sim.state==sim.State.FIGHT
+		y=yaw+.22-axis.x*.73
+		a+=.095+(.23 if fighting else 0.)-axis.y*.36
+		a+=sim.jerk*(.13 if axis.y>-.45 else .035)
+		if fighting:a+=sim.burst*.045+sim.shake*.015
+		a=clampf(a,-.52,1.12)
+	gear.tracking=sim.state==sim.State.FIGHT
 	gear.taut=sim.state==sim.State.FIGHT
 	gear.load_target=sim.position
 	gear.clutch_setting=sim.drag
@@ -302,46 +307,51 @@ func _unhandled_input(e:InputEvent) -> void:
 		elif session and ui.current_modal=="":
 			if e.keycode==KEY_E:sim.hook()
 	if not session or ui.current_modal!="" or e.device==InputEvent.DEVICE_ID_EMULATION:return
+	if touch!=-1 or not (e is InputEventScreenTouch or e is InputEventMouseButton):return
+	if not e.pressed or e.canceled:return
+	if e is InputEventMouseButton and e.button_index!=MOUSE_BUTTON_LEFT:return
+	touch=e.index if e is InputEventScreenTouch else -2
+	press=e.position
+	last_pos=press
+	pressed_at=clock
+	travel=0.
+	swipe_strike=sim.state==sim.State.BITE
+
+# A gesture starts on the scenery after GUI hit testing. Keep receiving its
+# motion and release even when it crosses a button or the other thumb's pad.
+func _input(e:InputEvent) -> void:
+	if touch==-1 or not session or ui.current_modal!="" or e.device==InputEvent.DEVICE_ID_EMULATION:return
 	var mobile:=e is InputEventScreenTouch or e is InputEventScreenDrag
 	if not mobile and not (e is InputEventMouseMotion or e is InputEventMouseButton):return
 	var id:int=e.index if mobile else -2
+	if id!=touch:return
 	if e is InputEventScreenTouch or e is InputEventMouseButton:
 		if not mobile and e.button_index!=MOUSE_BUTTON_LEFT:return
-		if e.pressed and touch==-1:
-			touch=id
-			press=e.position
-			pressed_at=clock
-			swiped=false
-			press_pitch=pitch
-			press_yaw=yaw
-			travel=0.
-		elif not e.pressed and touch==id:
-			touch=-1
-			if travel<12. and not e.canceled and clock-pressed_at<.48:
-				if sim.active():sim.twitch()
-				else:tap_water(e.position)
-	elif touch==id:
-		if swiped:return
-		travel+=e.relative.length()
-		var delta:Vector2=e.position-press
-		if sim.state==sim.State.FIGHT and absf(delta.x)>82. and absf(delta.y)<absf(delta.x)*.51 and clock-pressed_at<.29:
-			swiped=true
-			yaw=press_yaw
-			pitch=press_pitch
-			sim.lean(delta.x)
-		elif sim.active() and -delta.y>58. and absf(delta.x)<-delta.y*.68 and clock-pressed_at<.32:
-			swiped=true
-			yaw=press_yaw
-			pitch=press_pitch
-			if sim.state==sim.State.BITE:sim.hook()
-			else:sim.twitch()
-		elif travel>12.:
-			yaw=wrapf(yaw-e.relative.x*.0034,-PI,PI)
-			pitch=clampf(pitch-e.relative.y*.0028,-1.05,.63)
+		touch=-1
+		if e.pressed and not e.canceled:return
+		if not e.canceled and maxf(travel,press.distance_to(e.position))<10. and clock-pressed_at<.48:
+			if sim.active():sim.twitch()
+			else:tap_water(e.position)
+	else:
+		travel=maxf(travel,press.distance_to(e.position))
+		if travel>5.:
+			var change:Vector2=e.position-last_pos
+			last_pos=e.position
+			yaw=wrapf(yaw-change.x*.0034,-PI,PI)
+			pitch=clampf(pitch-change.y*.0028,-1.05,.63)
+			world.move_camera(yaw,pitch,0.)
+			var delta:Vector2=e.position-press
+			if swipe_strike and clock-pressed_at<.32 and -delta.y>58. and absf(delta.x)<-delta.y*.68:
+				swipe_strike=false
+				sim.hook()
+	get_viewport().set_input_as_handled()
 
 func _notification(what:int) -> void:
+	if what==NOTIFICATION_OS_MEMORY_WARNING and session and is_instance_valid(world):
+		world.ease_gpu()
+		sim.save()
 	if what==NOTIFICATION_WM_GO_BACK_REQUEST and is_instance_valid(ui):ui.back()
-	if what==NOTIFICATION_APPLICATION_PAUSED or what==NOTIFICATION_WM_CLOSE_REQUEST:
+	if what in [NOTIFICATION_APPLICATION_PAUSED,NOTIFICATION_WM_CLOSE_REQUEST,NOTIFICATION_APPLICATION_FOCUS_OUT] and is_node_ready():
 		sim.save()
 		if session and ui.current_modal=="":ui.show_pause()
 

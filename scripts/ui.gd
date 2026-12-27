@@ -11,6 +11,7 @@ var root:Control
 var hud:Control
 var modal:Control
 var stick:Control
+var rod_pad:Control
 var dial:Control
 var marker:Control
 var toast:Label
@@ -190,6 +191,10 @@ func build_hud() -> void:
 	place(button("Меню",show_pause),hud,Vector2(1,0),Vector2(-146,22),Vector2(122,56))
 	stick=preload("res://scripts/stick.gd").new()
 	place(stick,hud,Vector2(0,1),Vector2(30,-214),Vector2(180,180))
+	rod_pad=preload("res://scripts/stick.gd").new()
+	rod_pad.rod_mode=true
+	place(rod_pad,hud,Vector2.ONE,Vector2(-218,-433),Vector2(180,180))
+	rod_pad.lift.connect(func():game.sim.twitch())
 	dial=preload("res://scripts/dial.gd").new()
 	place(dial,hud,Vector2(0,1),Vector2(20,-264),Vector2(244,244))
 	dial.turned.connect(func(d):game.sim.wind(d))
@@ -250,10 +255,9 @@ func build_hud() -> void:
 
 func marker_tick() -> void:
 	var s=game.sim
-	marker.visible=game.selected or s.active() or s.state in [s.State.SWING,s.State.FLIGHT]
+	marker.visible=game.selected and s.state==s.State.READY
 	if not marker.visible:return
-	var p:Vector3=game.aim if not s.active() else Vector3(s.position.x,.035,s.position.z)
-	if s.active():p=game.gear.line_entry
+	var p:Vector3=game.aim
 	var cam:Camera3D=game.world.camera
 	if cam.is_position_behind(p):
 		marker.visible=false
@@ -261,7 +265,7 @@ func marker_tick() -> void:
 	marker.position=hud.get_global_transform_with_canvas().affine_inverse()*cam.unproject_position(p)
 	marker.aiming=game.selected
 	marker.armed=marker.aiming and game.clock-game.marker_tap<=.42
-	marker.caption=("Ещё раз" if marker.armed else "2×   ·   %.1f м"%p.distance_to(game.edge())) if marker.aiming else "%.1f м"%s.distance
+	marker.caption=("Ещё раз" if marker.armed else "2×   ·   %.1f м"%p.distance_to(game.edge()))
 	marker.queue_redraw()
 
 func sync() -> void:
@@ -279,6 +283,8 @@ func sync() -> void:
 	if profile.visible:
 		profile.refresh(s,game.edge() if game.selected else s.anchor,game.aim if game.selected else s.mark,game.selected,C.LURES[s.lure].speed)
 	stick.visible=ready
+	rod_pad.visible=s.state in [s.State.RETRIEVE,s.State.FIGHT]
+	if not rod_pad.visible and (rod_pad.finger!=-1 or not rod_pad.axis.is_zero_approx()):rod_pad.clear()
 	gear_button.visible=ready
 	peg_picker.visible=ready
 	strike.visible=s.state==s.State.BITE
@@ -304,7 +310,7 @@ func sync() -> void:
 			clutch.modulate=GOLD
 	toast.visible=game.clock<game.toast_until
 	dial.visible=s.active()
-	if not dial.visible:dial.clear()
+	if not dial.visible and dial.finger!=-1:dial.clear()
 	dial.speed=s.speed
 	dial.tension=s.tension
 	dial.queue_redraw()
@@ -334,7 +340,9 @@ func modal_start(kind:String,shade:=.73) -> Control:
 	clear_modal()
 	hud.visible=false
 	stick.clear()
+	rod_pad.clear()
 	dial.clear()
+	game.sim.pending=0.
 	game.audio.set_reeling(false)
 	game.touch=-1
 	hud_pointer=-1
@@ -656,10 +664,9 @@ func preview(view:HBoxContainer) -> void:
 		light.light_energy=1.3 if d.y>0. else .52
 	var gear:=preload("res://scripts/equipment.gd").new()
 	viewport.add_child(gear)
-	gear.setup(game.sim.rod,game.sim.reel,game.sim.lure)
+	gear.setup(game.sim.rod,game.sim.reel,game.sim.lure,false)
 	gear.origin=Vector3.ZERO
 	gear.rod_pose(0.,0.,0.)
-	gear.hands.visible=false
 	gear.lure_node.visible=tab==2
 	gear.rod_root.visible=tab!=2
 	gear.handle.rotation.x=PI+.61
@@ -686,6 +693,8 @@ func rotate_view(e:InputEvent) -> void:
 			update_view()
 
 func update_view() -> void:
+	if not is_instance_valid(preview_camera) or not preview_camera.is_inside_tree():return
+	preview_camera.get_viewport().render_target_update_mode=SubViewport.UPDATE_ONCE
 	preview_camera.position=preview_center+Vector3(-cos(orbit),.13,sin(orbit))*preview_scale*zoom
 	preview_camera.look_at(preview_center)
 
@@ -771,7 +780,7 @@ func show_settings() -> void:
 	var guide:=vbox(help,14)
 	guide.alignment=BoxContainer.ALIGNMENT_CENTER
 	guide.add_child(heavy("Управление",23,GOLD))
-	for text in ["Быстрый свайп против рывка сдерживает уход рыбы. В паузе подними удилище и подмотай.", "Вытяни джойстик за круг для бега. Движение вбок у воды повторяет берег.", "Коснись воды. Дважды нажми на метку для заброса.", "Веди пальцем по кольцу. При ударе смахни вверх или нажми «Подсечь».","Шнур уходит? Подтяни фрикцион. При перегрузке ослабь и дай рыбе уйти в рывок."]:
+	for text in ["Правый круг управляет удилищем. Веди против рывка, в паузе тяни вверх. По пейзажу двигай камеру.", "Вытяни джойстик за круг для бега. Движение вбок у воды повторяет берег.", "Коснись воды. Дважды нажми на метку для заброса.", "Веди пальцем по кольцу. При ударе смахни вверх или нажми «Подсечь».","Шнур уходит? Подтяни фрикцион. При перегрузке ослабь и дай рыбе уйти в рывок."]:
 		var hint:=label(text,17)
 		hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 		guide.add_child(hint)
@@ -958,12 +967,12 @@ func _input(e:InputEvent) -> void:
 	if not is_instance_valid(hud) or not hud.visible:return
 	if e.index==hud_pointer:
 		if e is InputEventScreenDrag and sliding:slide_drag(e.position)
-		if e is InputEventScreenTouch and not e.pressed:
+		if e is InputEventScreenTouch and (not e.pressed or e.canceled):
 			hud_pointer=-1
 			if sliding:game.sim.save()
 		get_viewport().set_input_as_handled()
 		return
-	if hud_pointer!=-1 or not (e is InputEventScreenTouch and e.pressed):return
+	if hud_pointer!=-1 or not (e is InputEventScreenTouch and e.pressed and not e.canceled):return
 	sliding=over(drag,e.position)
 	if sliding:slide_drag(e.position)
 	elif over(strike,e.position):game.sim.hook()

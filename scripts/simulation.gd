@@ -29,6 +29,7 @@ var bottom:=0.
 var speed:=0.
 var turns:=0.
 var pending:=0.
+var sample_gap:=0.
 var tension:=0.
 var fatigue:=1.
 var fish_id:=0
@@ -116,14 +117,16 @@ func record_catch() -> void:
 
 func rod_bend() -> float:
 	var flex:float=C.RODS[rod].flex
-	var load:=tension
-	if state==State.FIGHT:
-		var leverage:=sqrt(fish_weight)*(.23+.17*fatigue)
-		load=tension*(.68+leverage)+.065*burst*fatigue
-		# A thin solid tip loads under a perch, the mid-section joins on stronger runs.
-		load+=sqrt(tension)*(.29+.085*burst)*(1.-nano())+.03*shake
-		load+=nano()*(.56*sqrt(tension)+.14*burst*fatigue)
-	return clampf(.022+flex*load,.022,2.1)
+	# Angles are in radians. A fast retrieve alone cannot load the whole blank.
+	if state==State.RETRIEVE:
+		return .014+flex*(.006*minf(speed,5.)+.047*jerk)
+	if state==State.BITE:return .06+flex*(.08+.055*sin(elapsed*16.))
+	if state!=State.FIGHT:return .014
+	var bulk:=smoothstep(.15,1.8,fish_weight)
+	var load:=clampf(tension,0.,1.)
+	var curve:=load*(.37+.53*bulk+.2*nano())+.12*sqrt(load)
+	curve+=nano()*.108*sqrt(load)+burst*fatigue*(.033+.042*bulk)+shake*.022
+	return clampf(.018+flex*curve,.018,.89+.34*nano())
 
 func current_at(p:Vector3) -> float:
 	return Geo.flow(location,p.x,coast(p.x)-p.z)
@@ -243,6 +246,8 @@ func miss() -> void:
 func hook() -> void:
 	if state!=State.BITE or elapsed>strike_time:return
 	state=State.FIGHT
+	sample_gap=0.
+	speed=0.
 	elapsed=0.
 	payout=0.
 	slipped=0.
@@ -270,7 +275,7 @@ func hook() -> void:
 	overload=0.
 	phase=rng.randf_range(0.,TAU)
 	jerk=1.
-	notice.emit("На рывке сбавь темп. В затишье смахни вверх и подмотай.")
+	notice.emit("Справа веди удилище, слева крути катушку.")
 
 func choose_fish() -> void:
 	var pool:Array=C.LOCATIONS[location].species
@@ -300,6 +305,13 @@ func choose_fish() -> void:
 	notice.emit("Удар! Смахни вверх или нажми «Подсечь».")
 
 func reset() -> void:
+	next_run=0.
+	sample_gap=0.
+	last_dash=false
+	pump=0.
+	recovery=0.
+	overload=0.
+	slack=0.
 	payout=0.
 	spool_empty=false
 	burst=0.
@@ -320,12 +332,16 @@ func reset() -> void:
 
 func tick(dt:float) -> void:
 	var remain:=minf(dt,.25)
+	if remain<=0.:return
+	# Consume the sampled angle in this tick. Never replay a fast flick after release.
+	var rate:=pending/remain
+	pending=0.
 	while remain>.000001:
 		var piece:=minf(remain,1./60.)
-		step(piece)
+		step(piece,rate*piece)
 		remain-=piece
 
-func step(dt:float) -> void:
+func step(dt:float,pull:float) -> void:
 	elapsed+=dt
 	play_time+=dt
 	if state==State.FLIGHT:
@@ -342,10 +358,11 @@ func step(dt:float) -> void:
 			notice.emit("Веди пальцем по кругу. Остановись для паузы.")
 		return
 	if not active():return
-	var pull:=minf(pending,dt*7.)
-	pending-=pull
+	if state==State.BITE:pull=0.
+	if state==State.RETRIEVE and trigger<=1.:
+		pull=minf(pull,maxf(0.,distance-1.55))
 	last_pull=pull
-	speed=lerpf(speed,pull/dt,1.-exp(-dt*12.))
+	speed=lerpf(speed,minf(11.,pull/dt),1.-exp(-dt*24.))
 	jerk*=exp(-dt*5.)
 	var current:=current_at(position)
 	var l:Dictionary=C.LURES[lure]
@@ -354,14 +371,17 @@ func step(dt:float) -> void:
 		# Runs have species-specific duration. The clutch lets the spool turn even with a stationary handle.
 		var mass:=sqrt(fish_weight)
 		var strength:float=C.FISH[fish_id].strength*mass
+		# Separate head shakes from sustained pulling power. Only a sizeable
+		# fish on a fine blank has enough leverage for a prolonged run.
+		var big:=smoothstep(.52,1.,fish_weight)
 		var power:=nano()
-		var challenge:=power*clampf(mass,0.,1.35)
-		if fish_id==0:strength+=power*.22
+		var challenge:=power*big*clampf(mass,0.,1.35)
+		strength*=lerpf(.29+.085*power,.69+.31*power,big)
 		next_run-=dt
 		running=maxf(0.,running-dt)
 		# A last escape at the bank. Fish with some weight keep a short
 		# reserve for a single attempt even when their first runs are over.
-		if not last_dash and distance<3.65 and fish_weight>=.38:
+		if not last_dash and distance<3.65 and fish_weight>=.92:
 			last_dash=true
 			running=.8+mass*.39
 			next_run=running+1.5
@@ -372,7 +392,7 @@ func step(dt:float) -> void:
 			runs+=1
 			surge=rng.randf_range(.85,1.14)
 			direction*=-1.
-			running=rng.randf_range(.54,1.24)*float([.63,1.34,.88,.92,.78,1.4][fish_id])
+			running=lerpf(.43,1.,big)*rng.randf_range(.54,1.24)*float([.63,1.34,.88,.92,.78,1.4][fish_id])
 			next_run=running+rng.randf_range(1.05,2.38)+(1.-fatigue)*1.6
 		burst=lerpf(burst,1. if running>0. else 0.,1.-exp(-dt*(9. if running>0. else 4.)))
 		brace_timer=maxf(0.,brace_timer-dt)
@@ -389,7 +409,7 @@ func step(dt:float) -> void:
 		if braced:force*=.79
 		elif brace!=0. and running>0.:force*=1.09
 		var clutch:=.075+drag*.96
-		var pull_load:=speed*(.038+mass*.039)
+		var pull_load:=minf(speed,6.)*(.018+mass*.024)*(.63+.37*big)
 		var strain:=minf(.045+force+pull_load+jerk*.16,clutch+.035+jerk*.075)
 		tension=lerpf(tension,strain,1.-exp(-dt*9.5))
 		max_bend=maxf(max_bend,rod_bend())
@@ -400,15 +420,22 @@ func step(dt:float) -> void:
 		# Slipping drag limits effective line recovery even at high handle speed.
 		recovery=maxf(0.,recovery-dt)
 		pump=maxf(0.,pump-dt)
-		var reserve:=(challenge+.47*(1.-power)*mass)*fatigue*float(C.FISH[fish_id].strength)
-		intake=minf(intake,dt*3.2/(1.+18.*reserve*reserve))
+		var reserve:=(challenge+(.055+.21*big)*(1.-power)*mass+.09*power*(1.-big)*mass)*fatigue*float(C.FISH[fish_id].strength)
+		# Android may deliver one drag for several physics frames. Count that
+		# short sampling interval only on input, never as future winding.
+		sample_gap=minf(.08334,sample_gap+dt)
+		intake=minf(intake,sample_gap*3.2/(1.+18.*reserve*reserve))
+		if pull>0. or slipping>0.:sample_gap=0.
 		if braced:intake=minf(pull,intake+.16*pull)
 		if pump>0.:
 			if burst<.3 and tension<.78:
 				intake=minf(pull,intake+.42*pull*(pump/.67))
 			elif burst>.6:
 				tension=minf(1.16,tension+.28*dt)
-		var outflow:=minf(dt*4.6,slipping*dt*3.4/(1.+power*1.65))
+		# Counter-steering cannot recover line faster than the reel turns or
+		# magically wind through a slipping clutch.
+		if slipping>0.:intake=0.
+		var outflow:=minf(dt*(1.45+power),slipping*dt*lerpf(1.6,3.4,big)/(1.+power*1.65))
 		var capacity:=minf(78.,range_start+39.)
 		var old:=distance
 		distance=minf(capacity,distance+outflow-intake)
@@ -417,7 +444,8 @@ func step(dt:float) -> void:
 		spool_empty=distance>=capacity-.001 and slipping>.1
 		if spool_empty:tension=maxf(tension,1.06)
 		var exertion:=(.015+minf(2.4,speed)*.011+burst*.035+tension*.022)/(.83+mass*.38)
-		exertion/=1.+(challenge*3.19+mass*.96*(1.-power))*float(C.FISH[fish_id].strength)
+		exertion/=1.+(challenge*3.19+mass*.48*big*(1.-power))*float(C.FISH[fish_id].strength)
+		exertion*=lerpf(2.,1.,big)
 		if braced:exertion*=1.51
 		if speed<.08 and payout<.04:exertion*=.28
 		if speed<.08 and tension<.18 and running<=0.:exertion=-.015
@@ -434,6 +462,7 @@ func step(dt:float) -> void:
 		depth=lerpf(depth,minf(bottom*.92,distance*.15)*(dive+.12*burst),dt*2.5)
 		var reach:float=[.81,1.1,.64,.91,.77,1.32][fish_id]
 		var turn:=direction*(.27+burst*.87)*minf(distance*.46,2.7+mass*1.84)*reserve_energy*reach
+		turn*=lerpf(.32,1.,big)
 		if braced:turn*=.4
 		var cross_stream:=current*minf(1.,distance*.13)
 		lateral=move_toward(lateral,turn+cross_stream+sin(elapsed*1.83+phase)*.29*fatigue,dt*(.69+burst*2.6)*reach)
@@ -485,7 +514,7 @@ func step(dt:float) -> void:
 			var travel:=pull+dt*jerk*.55
 			var activity:=quality*cover*pressure*feeding*fit*(1.+weather*.04)
 			interest+=(pull+travel*minf(1.3,activity)*.56)/maxf(.42,range_start-1.55)
-			if travel>0. and interest>=trigger:choose_fish()
+			if travel>0. and (interest>=trigger or (trigger<=1. and distance<=1.551)):choose_fish()
 	var axis:=(mark-anchor).normalized()
 	var prior:=position
 	position=anchor+axis*distance+Vector3(-axis.z,0,axis.x)*lateral

@@ -46,7 +46,8 @@ var rot_phase:=0.0
 var reel_size:=1.0
 var tip_tangent:=Vector3.FORWARD
 var tip_yaw:=0.
-var sweep:=0.
+var factors:=PackedFloat32Array()
+var arm_offsets:=PackedFloat32Array()
 var roller:Node3D
 var drag_knob:Node3D
 var bail_flip:Node3D
@@ -59,7 +60,7 @@ var bail_open:=0.
 var line_entry:=Vector3.ZERO
 
 
-func setup(r:=0,re:=0,f:=0) -> void:
+func setup(r:=0,re:=0,f:=0,with_hands:=true) -> void:
 	metal=G.gear_mat(3,Color(0.46,0.49,0.49),0.31,0.69)
 	chrome=G.gear_mat(3,Color(0.77,0.78,0.76),0.19,0.72)
 	black=G.gear_mat(2,Color(0.045,0.051,0.047),0.82)
@@ -70,9 +71,10 @@ func setup(r:=0,re:=0,f:=0) -> void:
 	line=G.mesh(self,line_mesh,line_mat)
 	line.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	rebuild(r,re,f)
-	hands=Hands.new()
-	add_child(hands)
-	hands.setup()
+	if with_hands:
+		hands=Hands.new()
+		add_child(hands)
+		hands.setup()
 	G.layer_tree(self,4)
 
 func rebuild(rod_index:int,reel_index:int,lure_index:int) -> void:
@@ -98,6 +100,18 @@ func rebuild(rod_index:int,reel_index:int,lure_index:int) -> void:
 	var blank_tip:=G.mat(Color(0.92,0.45,0.07),0.48)
 	var silver:=G.mat(Color(0.70,0.71,0.67),0.25,0.72)
 	var segments:=44
+	var base:=(seat+.083)/rod_len
+	factors.resize(segments)
+	for i in range(segments):
+		factors[i]=pow(clampf((float(i+1)/segments-base)/(1.-base),0.,1.),flex_shape)
+	# Perpendicular distance from grip to tip tangent for a given load.
+	# Compute once per rod instead of rebuilding the entire blank 7x per frame.
+	arm_offsets.resize(81)
+	for k in range(81):
+		var theta:=k*.02
+		var offset:float=-seat*sin(theta)
+		for f in factors:offset+=sin(theta*(1.-f))*rod_len/segments
+		arm_offsets[k]=offset
 	for i in range(segments):
 		var t:=float(i)/segments
 		var dist:=t*rod_len
@@ -343,10 +357,11 @@ func orientation(dir:Vector3) -> Basis:
 	if x.length()<0.01:x=Vector3.RIGHT
 	return Basis(x,z.cross(x).normalized(),z)
 
-func rod_pose(bend:float,new_angle:float,new_yaw:float,side_bend:=0.) -> void:
+func rod_pose(bend:float,new_angle:float,new_yaw:float,plane:=Vector3.ZERO) -> void:
 	angle=new_angle
 	rod_yaw=new_yaw
-	var dir:=Vector3(-sin(rod_yaw),0,-cos(rod_yaw))
+	var dir:=Vector3(-sin(rod_yaw)*cos(angle),sin(angle),-cos(rod_yaw)*cos(angle))
+	if plane.is_zero_approx():plane=Vector3(sin(rod_yaw)*sin(angle),-cos(angle),cos(rod_yaw)*sin(angle))
 	var previous:=origin
 	var step:=rod_len/rod_segments.size()
 	rod_points.clear()
@@ -354,12 +369,8 @@ func rod_pose(bend:float,new_angle:float,new_yaw:float,side_bend:=0.) -> void:
 	rod_points.append(origin)
 	var guide_idx:=0
 	for i in range(rod_segments.size()):
-		var base:=(seat+.083)/rod_len
-		var factor:=pow(clampf((float(i+1)/rod_segments.size()-base)/(1.-base),0.,1.),flex_shape)
-		var a:=maxf(-1.51,angle-bend*factor)
-		tip_yaw=rod_yaw+side_bend*factor
-		dir=Vector3(-sin(tip_yaw),0,-cos(tip_yaw))
-		var d:=dir*cos(a)+Vector3.UP*sin(a)
+		var theta:=bend*factors[i]
+		var d:=dir*cos(theta)+plane*sin(theta)
 		tip_tangent=d
 		var pt:=previous+d*step
 		G.align_tube(rod_segments[i],previous-d*0.0006,pt+d*0.0006)
@@ -375,67 +386,45 @@ func rod_pose(bend:float,new_angle:float,new_yaw:float,side_bend:=0.) -> void:
 			grip_pose=Transform3D(orientation(d),origin+d*seat)
 		previous=pt
 	tip=previous
+	tip_yaw=atan2(-tip_tangent.x,-tip_tangent.z)
 
 func animate(cam:Camera3D,dt:float,bend:float,new_angle:float,new_yaw:float,turns:float,cranking:float,bob:float) -> void:
 	var ct:=cam.global_transform
-	# Solve from the hand, not the camera. The last guide and the line
-	# must point to the same bearing even when the fish crosses the rod.
 	var hand:Vector3=ct*Vector3(.138,-.184+bob,-.566)
-	if taut:
-		var gap:=load_target-ct.origin
-		var tuck:=1.-smoothstep(.85,1.56,Vector2(gap.x,gap.z).length()/(rod_len-seat))
-		hand+=ct.basis*Vector3(.045*tuck,.055*tuck,.256*tuck)
 	var pull:=load_target-hand
-	var span:=Vector2(pull.x,pull.z).length()
-	var reach:=rod_len-seat
-	var close:=1.-smoothstep(.72,1.42,span/reach)
-	var aim_y:=atan2(-pull.x,-pull.z)
-	if tracking:
-		var reserve:=clampf(.27+.61*bend,.25,1.08)
-		new_yaw=aim_y+clampf(angle_difference(aim_y,new_yaw),-.63,.63)*reserve*(1.-close)
-		if taut:new_angle+=.19*bend-.087
-		new_angle=minf(1.48,new_angle+close*(.56+.12*bend))
-		if span<reach*1.04:
-			var clearance:=acos(clampf(span*.94/reach,.02,1.))+.38*bend_state
-			new_angle=maxf(new_angle,minf(1.48,clearance))
-	bend_speed+=(bend-bend_state)*136.*dt
-	bend_speed*=exp(-dt*12.5)
-	bend_state=clampf(bend_state+bend_speed*dt,-.27,2.1)
-	angle_state=lerpf(angle_state,new_angle,1.-exp(-dt*16.))
-	yaw_state=lerp_angle(yaw_state,new_yaw,1.-exp(-dt*18.))
-	if tracking:
-		yaw_state=aim_y+clampf(angle_difference(aim_y,yaw_state),-.68,.68)*(1.-close)
+	# Camera and thumb set the grip. Only a loaded line can twist the tip.
+	# Damp the angle relative to the camera so the grip can't lag out of view.
+	var cy:=cam.rotation.y
+	var cp:=cam.rotation.x
+	yaw_state=cy+clampf(angle_difference(cy,yaw_state),-.72,1.12)
+	angle_state=clampf(angle_state,cp-.52,cp+1.12)
+	angle_state=lerpf(angle_state,new_angle,1.-exp(-dt*20.))
+	yaw_state=lerp_angle(yaw_state,new_yaw,1.-exp(-dt*24.))
 	var base_dir:=Vector3(-sin(yaw_state)*cos(angle_state),sin(angle_state),-cos(yaw_state)*cos(angle_state))
 	origin=hand-base_dir*seat
-	sweep=0.
-	var deflection:=bend_state
-	if tracking:
-		# Iterate the endpoint, accounting for the lateral offset of each curved segment.
-		var step:=rod_len/rod_segments.size()
-		var base:=(seat+.083)/rod_len
-		sweep=angle_difference(yaw_state,aim_y)
-		# Solve elevation as well as bearing. Match the tip tangent to the
-		# line at the last guide while retaining the length of every section.
-		for iteration in range(7):
-			var end:=origin
-			for i in range(rod_segments.size()):
-				var t:=float(i+1)/rod_segments.size()
-				var f:=pow(clampf((t-base)/(1.-base),0.,1.),flex_shape)
-				var az:=yaw_state+sweep*f
-				var el:=maxf(-1.51,angle_state-deflection*f)
-				end+=Vector3(-sin(az)*cos(el),sin(el),-cos(az)*cos(el))*step
-			var el_end:=maxf(-1.51,angle_state-deflection)
-			var frame:=Vector3(-sin(yaw_state+sweep)*cos(el_end),sin(el_end),-cos(yaw_state+sweep)*cos(el_end))
-			var line_dir:=load_target-end+orientation(frame).y*.0035
-			var horizontal:=Vector2(line_dir.x,line_dir.z).length()
-			if taut:
-				var pitch_line:=atan2(line_dir.y,horizontal)
-				var target_curve:=clampf(angle_state-pitch_line,0.,angle_state+1.51)
-				deflection=lerpf(deflection,target_curve,.78)
-			if span<reach*.86:continue
-			var residual:=angle_difference(yaw_state+sweep,atan2(-line_dir.x,-line_dir.z))
-			sweep=clampf(sweep+residual*clampf((span-reach*.73)/span,.34,1.),-1.42,1.42)
-	rod_pose(deflection,angle_state,yaw_state,sweep)
+	var plane:=Vector3.ZERO
+	if taut and tracking and pull.length_squared()>.001:
+		var along:=base_dir.dot(pull)
+		plane=pull-base_dir*along
+		var normal:=plane.length()
+		if normal>.0001:plane/=normal
+		else:plane=Vector3.ZERO
+		# Never bend beyond the available force, even directly below the tip.
+		var alpha:=atan2(normal,along)
+		var limit:=alpha
+		for k in range(4):
+			var idx:=clampf(limit*50.,0.,79.999)
+			var off:=lerpf(arm_offsets[int(idx)],arm_offsets[int(idx)+1],fmod(idx,1.))
+			limit=alpha+asin(clampf(off/pull.length(),0.,1.))
+		bend=minf(bend,limit)
+	# Exact critically damped spring, stable at both 30 and 60 Hz.
+	var rate:=21. if taut else 29.
+	var error:=bend_state-bend
+	var slope:=bend_speed+rate*error
+	var decay:=exp(-rate*dt)
+	bend_speed=(bend_speed-rate*slope*dt)*decay
+	bend_state=bend+(error+slope*dt)*decay
+	rod_pose(bend_state,angle_state,yaw_state,plane)
 	arc=base_dir.angle_to(tip_tangent)
 	rot_phase=turns*TAU
 	handle.rotation.x=rot_phase

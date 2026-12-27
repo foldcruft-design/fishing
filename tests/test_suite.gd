@@ -121,6 +121,9 @@ func run() -> void:
 	sim.drag=.95
 	sim.fatigue=1.
 	sim.phase=1.
+	# A sustained run at a locked clutch, independent of the previous fish.
+	sim.running=1.8
+	sim.next_run=3.
 	sim.elapsed=0.
 	sim.wind(TAU*24)
 	simulate(sim,2.)
@@ -202,7 +205,42 @@ func run() -> void:
 	simulate(perch,.43)
 	var deep_bend:float=perch.rod_bend()
 	perch.rod=4
-	check(deep_bend>1. and deep_bend>perch.rod_bend()*2.,"tiny perch loads solid tip")
+	check(deep_bend>.16 and deep_bend<.47 and deep_bend>perch.rod_bend()*2.,"tiny perch flexes the solid tip without folding")
+	for r in [0,4,7,8]:
+		for species in [0,1,5]:
+			var small:=fight(.50,.48)
+			small.fish_id=species
+			small.rod=r
+			small.distance=14.
+			small.range_start=14.
+			small.mark=Vector3.FORWARD*14.
+			small.position=small.mark
+			for i in range(900):
+				if small.state!=S.State.FIGHT:break
+				small.wind(TAU/60.)
+				small.tick(1./60.)
+			print("HALF_KG: ",r," / ",species," => ",small.elapsed," s, ",small.slipped," m")
+			check(small.total==1 and small.elapsed<12. and small.elapsed>6. and small.slipped<.1 and not small.last_dash,"half kilo on "+str(r)+" species "+str(species))
+	for hz in [15,30,60]:
+		var batched:=fight(.50,.48)
+		batched.rod=7
+		batched.distance=14.
+		for i in range(900):
+			if batched.state!=S.State.FIGHT:break
+			if i%(60/hz)==0:batched.wind(TAU/hz)
+			batched.tick(1./60.)
+		print("TOUCH_HZ: ",hz," time ",batched.elapsed)
+		check(batched.total==1 and batched.elapsed<8.5 and batched.elapsed>7.5,"consistent winding at "+str(hz)+" Hz")
+	var quick:=S.new()
+	quick.cast(tip,dest,edge)
+	quick.launch(tip)
+	simulate(quick,2.)
+	quick.trigger=INF
+	quick.wind(TAU*2.)
+	quick.tick(1./60.)
+	var at_stop:float=quick.distance
+	simulate(quick,.6)
+	check(quick.pending==0. and is_equal_approx(quick.distance,at_stop) and is_equal_approx(quick.range_start-at_stop,5.*C.REELS[0].pick),"no queued winding on release")
 	for id in range(C.LOCATIONS.size()):
 		var mission:=S.new()
 		mission.location=id
@@ -323,6 +361,13 @@ func run() -> void:
 	for i in range(135):game._physics_process(1./60.)
 	game.ui.sync()
 	check(game.sim.state==S.State.RETRIEVE and game.ui.dial.visible,"cast transitions to dial")
+	game.ui.marker_tick()
+	check(not game.ui.marker.visible and game.ui.rod_pad.visible,"cast target removed during retrieve")
+	game.sim.trigger=INF
+	game.sim.speed=8.
+	game.sim.position=game.world.camera.global_position+Vector3(6.,-2.,-3.)
+	for i in range(22):game.visual(.033)
+	check(game.gear.arc<.065 and absf(angle_difference(game.gear.tip_yaw,game.gear.rod_yaw))<.001,"straight fast retrieve even across the bank")
 	var dial:Control=game.ui.dial
 	check(dial.position.x<100 and game.ui.readout.position.x>500,"left reel and right clutch")
 	game.ui.drag.value=.73
@@ -342,6 +387,24 @@ func run() -> void:
 		before=game.sim.turns
 		touch(dial,3,p,true)
 	await process_frame
+	var pad:Control=game.ui.rod_pad
+	var pc:Vector2=pad.get_global_transform_with_canvas()*(pad.size*.5)
+	var turn_before:float=game.sim.turns
+	drag(dial,3,mid+Vector2(0,100))
+	drag(dial,3,mid+Vector2(100,0))
+	check(absf(game.sim.turns-turn_before-.5)<.001 and absf(dial.angle)<.001,"reverse without lifting thumb")
+	pointer(5,pc,true)
+	var move:=InputEventScreenDrag.new()
+	move.index=5
+	move.position=pc+Vector2.RIGHT*63.
+	root.push_input(move,true)
+	for j in range(10):game.visual(.033)
+	var right_yaw:float=game.gear.rod_yaw
+	move.position=pc+Vector2.LEFT*63.
+	root.push_input(move,true)
+	for j in range(10):game.visual(.033)
+	check(dial.finger==3 and pad.finger==5 and angle_difference(right_yaw,game.gear.rod_yaw)>1.2,"right pad steers rod while winding")
+	pointer(5,pc,false)
 	var slider:Control=game.ui.drag
 	var target:Vector2=slider.get_global_transform_with_canvas()*(slider.size*Vector2(.3,.5))
 	pointer(1,target,true)
@@ -363,6 +426,33 @@ func run() -> void:
 	root.push_input(up,true)
 	pointer(2,up.position,false)
 	check(game.sim.state==S.State.FIGHT,"swipe strikes during rotation")
+	game.ui.sync()
+	game.ui.marker_tick()
+	check(not game.ui.marker.visible,"no marker follows a hooked fish")
+	var initial_yaw:float=game.yaw
+	pointer(7,start,true)
+	move.index=7
+	move.position=start+Vector2(120,1)
+	root.push_input(move,true)
+	move.position=start+Vector2(251,-10)
+	root.push_input(move,true)
+	check(angle_difference(game.yaw,initial_yaw)>.8,"scenery drag continues past old swipe threshold")
+	pointer(7,target,false)
+	check(game.touch==-1,"release over HUD ends camera drag")
+	pointer(6,pc,true)
+	move.index=6
+	move.position=pc+Vector2.UP*74.
+	root.push_input(move,true)
+	check(game.sim.pump>0. and pad.axis.y<-.7,"lift through right pad")
+	game.sim.running=.4
+	game.sim.direction=1.
+	move.position=pc+Vector2.LEFT*72.
+	root.push_input(move,true)
+	game._physics_process(.016)
+	check(game.sim.braced and game.sim.brace<0.,"right pad counters run")
+	pointer(6,pc,false)
+	game.yaw=initial_yaw
+	game.world.move_camera(game.yaw,game.pitch,0.)
 	var rig=game.gear
 	var cam=game.world.camera
 	rig.tracking=true
@@ -379,10 +469,20 @@ func run() -> void:
 			var t:Vector3=rig.tip_tangent
 			var err:=absf(rad_to_deg(Vector2(t.x,t.z).angle_to(Vector2(d.x,d.z))))
 			var pitch_err:=rad_to_deg(t.angle_to(d))
-			worst=maxf(worst,maxf(err,pitch_err))
-			check(pitch_err<1.6,"3D line error %.2f degrees"%pitch_err)
+			var handle_dir:Vector3=-rig.grip_pose.basis.z
+			var cap_reached:bool=rig.arc>=1.259
+			if cap_reached:
+				# At short range forcing exact tangency would fold the tip back.
+				check(pitch_err<rad_to_deg(handle_dir.angle_to(d)) and rig.arc<=1.261,"load-limited bend aims toward fish")
+				check(absf(handle_dir.cross(t).normalized().dot(d.normalized()))<.01,"loaded blank in force plane")
+			else:
+				worst=maxf(worst,maxf(err,pitch_err))
+				check(pitch_err<1.6,"3D line error %.2f degrees"%pitch_err)
+				check(err<1.6,"tip tracks line %.2f degrees at %.1f m"%[err,length_m])
 			rig.draw_line(rig.load_target,.01,true)
-			check(err<1.6,"tip tracks line %.2f degrees at %.1f m"%[err,length_m])
+			var measured:=0.
+			for i in range(1,rig.rod_points.size()):measured+=rig.rod_points[i].distance_to(rig.rod_points[i-1])
+			check(absf(measured-rig.rod_len)<.0001,"conserved rod length")
 	print("TRACKING: worst ",worst," degrees, knob error ",contact)
 	check(contact<.00005,"left pinch follows handle through the turn")
 	game.ui.show_pause()
@@ -395,6 +495,9 @@ func run() -> void:
 		game.gear.present_fish(game.world.camera,1.)
 		check(game.gear.fish.species==i and game.gear.hands.cup_l.visible,"predator mesh "+str(i))
 		game.gear.hide_fish()
+	game.world.ease_gpu()
+	game.world.tick(.3)
+	check(game.world.reduced and game.world.reflect_view.render_target_update_mode==SubViewport.UPDATE_DISABLED,"low memory degrades GPU effects")
 	game.audio.toggle()
 	await create_timer(.75).timeout
 	game.queue_free()

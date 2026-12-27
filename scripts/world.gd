@@ -19,6 +19,8 @@ var camera: Camera3D
 var reflect_view: SubViewport
 var reflect_camera: Camera3D
 var reflect_clock := 0.0
+var reduced:=false
+var slow_time:=0.
 var rng := RandomNumberGenerator.new()
 var clock := 7.25
 var wind := 0.45
@@ -60,7 +62,7 @@ func height_at(x:float,z:float) -> float:
 	var small:=(sin(x*2.35+z*1.74)*.029+sin(x*.8-z*1.06)*.037)*smoothstep(.5,2.,h)
 	return .022+scale_h*(.72*(1.-exp(-h*.41))+rough*smoothstep(2.,10.,h)+hill)+small
 
-func setup(l:Dictionary) -> void:
+func setup(l:Dictionary,initial_weather:=0) -> void:
 	location=l
 	region=[43,105,83,222,151,336,613,714,815].find(int(l.seed))
 	rng.seed=int(l.seed)
@@ -80,7 +82,7 @@ func setup(l:Dictionary) -> void:
 	camera.current=true
 	move_camera(0,0,0)
 	setup_reflection()
-	update_weather(0)
+	update_weather(initial_weather)
 
 func environment() -> void:
 	var world := WorldEnvironment.new()
@@ -188,6 +190,11 @@ func setup_reflection() -> void:
 
 func set_quality(mode:int) -> void:
 	quality=clampi(mode,0,2)
+	reduced=false
+	slow_time=0.
+	if OS.has_feature("mobile"):
+		var h:=maxf(1.,get_viewport().get_visible_rect().size.y)
+		get_viewport().scaling_3d_scale=clampf([720.,900.,1080.][quality]/h,.55,1.)
 	if loaded_quality!=quality and ground:
 		Pack.terrain(ground,int(location.seed),quality)
 		loaded_quality=quality
@@ -196,10 +203,23 @@ func set_quality(mode:int) -> void:
 		mesh.visible_instance_count=int(mesh.instance_count*[.44,.78,1.][quality])
 	water_mat.set_shader_parameter("reflection_strength",0.0 if quality==0 else 0.79)
 	reflect_view.render_target_update_mode=SubViewport.UPDATE_DISABLED if quality==0 else SubViewport.UPDATE_ONCE
-	get_viewport().msaa_3d=Viewport.MSAA_DISABLED if quality==0 else Viewport.MSAA_2X
+	get_viewport().msaa_3d=Viewport.MSAA_DISABLED if quality==0 or (quality==1 and OS.has_feature("mobile")) else Viewport.MSAA_2X
 	sun.directional_shadow_max_distance=35.0 if quality==0 else 65.0
+# Reduce render targets without re-decoding large textures during memory pressure.
+func ease_gpu() -> void:
+	if reduced:return
+	reduced=true
+	get_viewport().msaa_3d=Viewport.MSAA_DISABLED
+	get_viewport().scaling_3d_scale=minf(.76,get_viewport().scaling_3d_scale)
+	sun.directional_shadow_max_distance=27.
+	reflect_view.render_target_update_mode=SubViewport.UPDATE_DISABLED
+	water_mat.set_shader_parameter("reflection_strength",0.)
+	for group in foliage_sections:
+		var mesh:MultiMesh=group[0].multimesh
+		mesh.visible_instance_count=int(mesh.instance_count*.4)
+
 func update_reflection() -> void:
-	if not is_instance_valid(reflect_camera) or quality==0: return
+	if reduced or not is_instance_valid(reflect_camera) or quality==0: return
 	var t:=camera.global_transform
 	var x:=Vector3(t.basis.x.x,-t.basis.x.y,t.basis.x.z)
 	var y:=Vector3(-t.basis.y.x,t.basis.y.y,-t.basis.y.z)
@@ -443,7 +463,10 @@ func tick(delta:float) -> void:
 	ripple_time+=delta
 	water_mat.set_shader_parameter("ripple_age",ripple_time)
 	reflect_clock+=delta
-	if reflect_clock>0.10:
+	if OS.has_feature("mobile") and not reduced:
+		slow_time=clampf(slow_time+(minf(delta,.08) if delta>.048 else -delta*1.6),0.,3.)
+		if slow_time>=2.5:ease_gpu()
+	if reflect_clock>(.16 if quality==1 else .10):
 		reflect_clock=0.0
 		update_reflection()
 	for i in range(splashes.size()-1,-1,-1):

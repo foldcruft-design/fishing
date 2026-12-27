@@ -104,6 +104,10 @@ func run() -> void:
 	for j in range(18):game.visual(.033)
 	game.ui.sync()
 	await shot("26-side")
+	game.ui.rod_pad.aim(game.ui.rod_pad.size*.5+Vector2(62,-15))
+	for j in range(12):game.visual(.033)
+	await shot("29-steer")
+	game.ui.rod_pad.clear()
 	game.sim.turns=2.06
 	for j in range(10):game.visual(.033)
 	await shot("27-knob")

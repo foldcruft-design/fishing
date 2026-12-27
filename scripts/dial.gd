@@ -5,28 +5,21 @@ var last:=Vector2.ZERO
 var angle:=-.83
 var speed:=0.
 var tension:=0.
-var signed_total:=0.
-var direction:=0.
 
 func clear() -> void:
 	finger=-1
 	last=Vector2.ZERO
-	signed_total=0.
-	direction=0.
 	queue_redraw()
 
 func advance(v:Vector2) -> void:
-	if v.length()<29. or v.length()>size.x*.77:
+	# Keep capture beyond the edge. Crossing the hub is not half a revolution.
+	if v.length_squared()<18.*18.:
 		last=Vector2.ZERO
 		return
-	if last.length()>0.:
-		var step:=last.angle_to(v)
-		if absf(step)<1.9:
-			signed_total+=step
-			if direction==0. and absf(signed_total)>.026:direction=signf(signed_total)
-			if step*direction>0.:
-				angle+=step
-				turned.emit(absf(step))
+	angle=v.angle()
+	if not last.is_zero_approx():
+		var step:=absf(last.angle_to(v))
+		if step<2.55 and step>.00001:turned.emit(step)
 	last=v
 	queue_redraw()
 
@@ -38,10 +31,11 @@ func _input(e:InputEvent) -> void:
 	var p:Vector2=get_global_transform_with_canvas().affine_inverse()*e.position-size*.5
 	if e is InputEventScreenTouch or e is InputEventMouseButton:
 		if not touch and e.button_index!=MOUSE_BUTTON_LEFT:return
-		if e.pressed and finger==-1 and p.length()<size.x*.5:
+		if e.pressed and not e.canceled and finger in [-1,id] and p.length()<size.x*.5:
+			last=Vector2.ZERO
 			finger=id
 			advance(p)
-		elif not e.pressed and id==finger:clear()
+		elif id==finger and (not e.pressed or e.canceled):clear()
 		else:return
 	elif id==finger:advance(p)
 	else:return
