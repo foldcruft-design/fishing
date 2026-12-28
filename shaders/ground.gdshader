@@ -9,6 +9,7 @@ uniform sampler2D field_nor_gl : filter_linear_mipmap, repeat_enable;
 uniform sampler2D field_arm : filter_linear_mipmap, repeat_enable;
 uniform bool hd=false;
 uniform int region=0;
+uniform sampler2D bank_edge : filter_linear,repeat_disable;
 uniform vec4 sand : source_color;
 uniform vec4 grass : source_color;
 varying vec3 w;
@@ -21,6 +22,11 @@ void fragment(){
 	float wet=1.-smoothstep(.04,.31,w.y+.04*n(w.xz*4.));
 	float trail=1.-smoothstep(.75,2.25,abs(w.x+.4*sin(w.z*.9)));
 	float blend=smoothstep(.26,.64,w.y+.30*(coarse-.5)+.22*(n(w.xz*4.)-.5)-trail*.58);
+	if(region==9){
+		float d=w.z-texture(bank_edge,vec2((w.x*2.+1024.5)/2048.,.5)).r;
+		float path=abs(d-2.9-.38*sin(w.x*.32))+.21*(coarse-.5)+.09*(n(w.xz*4.)-.5);
+		blend=smoothstep(.04,.31,w.y+.15*(coarse-.5))*(.23+.77*smoothstep(.22,.68,path));
+	}
 	vec2 a=w.xz/3.7;
 	vec2 b=w.xz/3.15;
 	vec3 soil=texture(atlas,vec2(.51,.01)+fract(a)*.48).rgb;
@@ -36,6 +42,7 @@ void fragment(){
 	float contact=.91+.09*coarse;
 	if(region==3){soil=mix(soil,vec3(.75,.655,.46),.46);blend*=smoothstep(.32,.68,w.y);}
 	if(region==2){soil=mix(soil,vec3(.63,.47,.29),.23);turf*=vec3(1.1,1.,.77);}
+	if(region==9){turf*=vec3(.78,1.04,.68);soil*=vec3(1.16,1.12,.92);}
 	if(region==1 || region==4){turf*=vec3(.47,.53,.44);}
 	ALBEDO=mix(soil*vec3(.87,.91,.94),turf,blend)*(.87+coarse*.22)*(1.-wet*.35)*mix(.70,1.,arm.r)*contact;
 	ROUGHNESS=mix(max(.38,arm.g),.3,wet);

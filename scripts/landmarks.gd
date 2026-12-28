@@ -39,7 +39,13 @@ func build(world:Node3D) -> void:
 	bank=world
 	region=world.region
 	rng.seed=bank.location.seed*343
-	name=["Marina","Inlets","Floodplain","Narach","Mosty","Backwater","Braslav","Vitebsk","Svityaz"][region]
+	name=["Marina","Inlets","Floodplain","Narach","Mosty","Backwater","Braslav","Vitebsk","Svityaz","Uzdyanka"][region]
+	if region==Geo.UZ:
+		preload("res://scripts/uzdyanka.gd").new().populate(self)
+	else:standard_bank()
+	finish_batches()
+
+func standard_bank() -> void:
 	for i in range(195):
 		var x:=rng.randf_range(-393.,393.)
 		var h:=rng.randf_range(7.,16.)
@@ -86,6 +92,8 @@ func build(world:Node3D) -> void:
 		8:
 			boat(-4.42,bank.shore(-6.)-5.8,false,1.35,1.)
 			snags()
+	 
+func finish_batches() -> void:
 	for i in range(4):
 		if grove[i].is_empty():continue
 		var mat:=ShaderMaterial.new()

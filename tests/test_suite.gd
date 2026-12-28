@@ -265,6 +265,9 @@ func run() -> void:
 	await process_frame
 	game.ui.show_locations()
 	await process_frame
+	var feature=game.ui.modal.get_child(-1).get_child(0).get_child(1)
+	feature.pressed.emit()
+	check(game.ui.current_modal=="peg" and game.ui.loaded_id==S.Geo.UZ,"featured river opens map")
 	game.ui.choose_peg(0)
 	game.ui.show_settings()
 	await process_frame
@@ -287,7 +290,12 @@ func run() -> void:
 			game.relocate(k)
 			check(absf(game.world.foot.x-S.Geo.PEG_X[k])<.6,"spawn "+str(k))
 			var x:float=game.world.foot.x
-			var goal:=Vector3(x,.035,game.world.shore(x)-14.)
+			var goal:=Vector3(x,.035,maxf(game.world.far_shore(x)+1.4,game.world.shore(x)-14.))
+			if i==S.Geo.UZ:
+				game.world.move_camera(0.,-.1,0.)
+				check(game.sim.depth_at(goal)>.2 and game.sim.depth_at(goal)<2.4,"channel depth "+str(k))
+				check(game.pick(game.world.camera.unproject_position(goal)),"pick inside channel "+str(k))
+				check(not game.world.clear_cast(game.edge(),Vector3(x,.035,game.world.far_shore(x)-.3)),"cannot cast into field "+str(k))
 			check(game.world.clear_cast(game.edge(),goal),"clear casting lane %d/%d"%[i,k])
 		var safe:=true
 		for x in range(-180,181):
@@ -311,11 +319,35 @@ func run() -> void:
 		game.relocate(1)
 		game.sim.rod=0
 		game.sim.lure=0
-		var point:=Vector3(2.,.035,-14.)
+		var point:=Vector3(2.,.035,-5. if i==S.Geo.UZ else -14.)
 		check(game.pick(game.world.camera.unproject_position(point)) and game.aim.distance_to(point)<.02,"ray marker "+str(i))
 		check(not game.pick(game.world.camera.unproject_position(Vector3(0,8,-2))),"sky blocked")
 		game.world.walk_to(Vector2(4.,-30.))
 		check(game.world.foot.y>game.world.shore(4.),"shore limit")
+	game.relocate(0)
+	check(game.world.landmarks.kinds>=1000 and not game.world.on_deck(),"river landmarks and no artificial pier")
+	var target_bridge:=Vector3(S.Geo.BRIDGE_X,3.,-5.)
+	check(game.world.camera.is_position_in_frustum(target_bridge),"bridge appears from first bend")
+	game.toggle_lens()
+	check(game.world.camera.fov<35. and game.ui.lens.visible,"river inspection zoom")
+	var x0:=S.Geo.BRIDGE_X
+	check(not game.world.clear_cast(Vector3(x0-8.,.035,-4.),Vector3(x0+8.,.035,-4.)),"bridge intercepts cast")
+	for x in range(-95,-66):
+		game.world.walk_to(Vector2(x,game.world.shore(x)+1.))
+		if absf(x-x0)<5.:check(game.world.foot.y>=1.8 and game.world.foot.y<5.2,"pass under bridge "+str(x))
+	game.relocate(1)
+	game.sim.rod=7
+	game.sim.lure=9
+	game.gear.rebuild(7,0,9)
+	var pool:Vector3=game.edge()+Vector3(4.,0.,-7.)
+	check(game.pick(game.world.camera.unproject_position(pool)),"Nano Zero short cast on Uzdyanka")
+	game.cast()
+	for j in range(120):game._physics_process(1./60.)
+	check(game.sim.state==S.State.RETRIEVE and not game.close_view,"splash in river")
+	game.ui.abort_cast()
+	game.sim.rod=0
+	game.sim.lure=0
+	game.start_session(8,1)
 	game.to_pier()
 	check(game.world.on_deck() and game.edge().z<game.world.shore(game.world.foot.x)-3.,"direct pier travel")
 	game.relocate(1)

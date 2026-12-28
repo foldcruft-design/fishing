@@ -27,6 +27,37 @@ func run() -> void:
 	root.add_child(game)
 	await process_frame
 	await shot("01-menu")
+	# Capture actual in-game landscape before the menu and Android export.
+	game.start_session(9,0)
+	game.ui.hud.visible=false
+	game.gear.visible=false
+	game.toggle_lens()
+	await shot("uz-bridge")
+	var cover:=root.get_texture().get_image()
+	if cover.save_jpg("res://assets/hd/uzdyanka.bank",.93)!=OK:
+		printerr("PREVIEW ERROR: river cover")
+		quit(1)
+		return
+	for k in [1,2,3,4,5,6]:
+		game.relocate(k)
+		if k!=3:game.toggle_lens()
+		await shot("uz-"+str(k))
+		if k==5:
+			game.yaw=-1.87
+			game.pitch=.16
+			game.world.move_camera(game.yaw,game.pitch,1.)
+			game.world.update_reflection()
+			await shot("uz-line")
+	game.relocate(1)
+	game.gear.visible=true
+	game.ui.hud.visible=true
+	game.toast_until=0.
+	game.ui.sync()
+	await shot("lake-9")
+	game.stop()
+	game.ui.choose_peg(9)
+	await shot("uz-map")
+	game.ui.show_home()
 	game.ui.show_quests()
 	await shot("21-quests")
 	game.ui.show_locations()

@@ -9,10 +9,11 @@ const LOCATIONS = [
 	{"name":"Березина","region":"Минская область · Борисов","current":.45,"bank":66.,"depth":4.1,"seed":336,"trees":310,"water":Color(.13,.25,.19),"sand":Color(.4,.34,.23),"species":[0,1,1,2,3,4]},
 	{"name":"Дривяты","region":"Витебская область · Браслав","current":.09,"bank":245.,"depth":4.3,"seed":613,"trees":260,"water":Color(.09,.32,.42),"sand":Color(.52,.46,.31),"species":[0,1,1,2,4]},
 	{"name":"Западная Двина","region":"Витебск · набережная","current":.92,"bank":116.,"depth":5.6,"seed":714,"trees":210,"water":Color(.2,.28,.34),"sand":Color(.41,.36,.33),"species":[0,1,2,3,5,5]},
-	{"name":"Свитязь","region":"Гродненская область · Новогрудский район","current":.02,"bank":280.,"depth":4.8,"seed":815,"trees":355,"water":Color(.09,.31,.26),"sand":Color(.47,.38,.26),"species":[0,0,1,4]}
+	{"name":"Свитязь","region":"Гродненская область · Новогрудский район","current":.02,"bank":280.,"depth":4.8,"seed":815,"trees":355,"water":Color(.09,.31,.26),"sand":Color(.47,.38,.26),"species":[0,0,1,4]},
+	{"name":"Уздянка","region":"Минская область · Узда","current":.20,"bank":11.,"depth":2.1,"seed":923,"trees":0,"water":Color(.135,.245,.21),"sand":Color(.33,.31,.20),"species":[0,0,0,1,1,3,4]}
 ]
 const PEGS=preload("res://scripts/geography.gd").NAMES
-const HOURS=[7.3,15.2,18.8,12.3,9.3,6.6,10.4,18.3,8.8]
+const HOURS=[7.3,15.2,18.8,12.3,9.3,6.6,10.4,18.3,8.8,16.3]
 const RODS=[
 	{"name":"Crostage CRX-S702UL","length":2.13,"low":.4,"test":5.,"flex":.96,"action":"Extra Fast","color":Color(.11,.31,.32)},
 	{"name":"Crostage CRX-S762UL","length":2.29,"low":.4,"test":5.,"flex":1.06,"action":"Extra Fast","color":Color(.21,.17,.34)},
@@ -44,7 +45,8 @@ const QUESTS=[
 	[4,"Тихая заводь","Поймай язя на нимфу",8,8],
 	[1,"Островная охота","Поймай щуку на виброхвост",7,10],
 	[5,"Речной спринтер","Поймай жереха на пилькер",4,7],
-	[0,"На рассвете","Поймай окуня на микрокрэнк",8,12]]
+	[0,"На рассвете","Поймай окуня на микрокрэнк",8,12],
+	[0,"У кромки камыша","Поймай окуня на колебалку 1,2 г",7,9]]
 
 const REELS=[
 	{"name":"Vanford FA C2000S","size":"C2000S","ratio":5.1,"pick":.69,"mass":155,"arm":40},

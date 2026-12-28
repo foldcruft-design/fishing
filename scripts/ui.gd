@@ -42,6 +42,7 @@ var current_modal:=""
 var tab:=0
 var check_info:Label
 var peg_picker:Button
+var lens:Button
 var loaded_id:=-1
 var heavy_first:=false
 const ATLAS=preload("res://assets/locations.jpg")
@@ -201,6 +202,8 @@ func build_hud() -> void:
 	marker=preload("res://scripts/marker.gd").new()
 	hud.add_child(marker)
 	marker.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	lens=button("2×",game.toggle_lens,66,54)
+	place(lens,hud,Vector2(1,0),Vector2(-102,105),Vector2(74,54))
 	peg_picker=button("Карта",show_pegs)
 	place(peg_picker,hud,Vector2.ONE,Vector2(-181,-92),Vector2(151,59))
 	strike=button("Подсечь   ↑",Callable(),0.,60.,true)
@@ -287,6 +290,8 @@ func sync() -> void:
 	if not rod_pad.visible and (rod_pad.finger!=-1 or not rod_pad.axis.is_zero_approx()):rod_pad.clear()
 	gear_button.visible=ready
 	peg_picker.visible=ready
+	lens.visible=ready and s.location==Geo.UZ
+	lens.text="1×" if game.close_view else "2×"
 	strike.visible=s.state==s.State.BITE
 	window.visible=strike.visible
 	if strike.visible:window.value=1.-s.elapsed/s.strike_time
@@ -453,7 +458,12 @@ func screen(kind:String,title:String) -> VBoxContainer:
 	row.add_child(button("Назад",back,123,52))
 	return v
 
-func photo(i:int) -> AtlasTexture:
+var river_photo:Texture2D
+func photo(i:int) -> Texture2D:
+	if i==Geo.UZ:
+		if not river_photo:river_photo=preload("res://scripts/material_pack.gd").texture("uzdyanka",1152)
+		if river_photo:return river_photo
+		return preload("res://assets/materials/sky.jpg")
 	var at:=AtlasTexture.new()
 	at.atlas=ATLAS if i<6 else preload("res://assets/extra.jpg")
 	var w:=at.atlas.get_width()/3.
@@ -461,9 +471,27 @@ func photo(i:int) -> AtlasTexture:
 	at.region=Rect2(i%3*w+3,(floori(i/3.)*h if i<6 else 0.)+3,w-6,h-6)
 	return at
 
+func river_tile(v:VBoxContainer,task:bool) -> void:
+	var b:=button("",func():start_quest(Geo.UZ) if task else choose_peg(Geo.UZ),0.,88.)
+	v.add_child(b)
+	var cover:=TextureRect.new()
+	cover.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	cover.texture=photo(Geo.UZ)
+	cover.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	cover.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	place(cover,b,Vector2.ZERO,Vector2(12,9),Vector2(168,70))
+	var q:Array=C.QUESTS[Geo.UZ]
+	var title:String="Уздянка  ·  "+q[1] if task else "Уздянка"
+	var sub:String=q[2]+"    /    "+C.RODS[q[3]].name if task else "Минская область  ·  Узда     /     7 точек"
+	place(heavy(title,22,LIGHT),b,Vector2.ZERO,Vector2(202,11),Vector2(570,34))
+	place(label(sub,16,MUTED),b,Vector2.ZERO,Vector2(202,47),Vector2(580,27))
+	var action:=heavy("К заданию   →" if task else "Выбрать берег   →",18,GOLD)
+	if Geo.UZ in game.sim.medals:action.text="✓  Медаль получена"
+	place(action,b,Vector2(1,.5),Vector2(-216,-16),Vector2(210,34))
+
 func show_quests() -> void:
 	var v:=screen("quests","Задания     /     %d из %d"%[game.sim.medals.size(),C.QUESTS.size()])
-	v.add_child(label("Выбери задание, чтобы отправиться на водоём с готовым комплектом.",18,MUTED))
+	river_tile(v,true)
 	var grid:=GridContainer.new()
 	grid.columns=3
 	grid.size_flags_vertical=Control.SIZE_EXPAND_FILL
@@ -471,6 +499,7 @@ func show_quests() -> void:
 	grid.add_theme_constant_override("v_separation",15)
 	v.add_child(grid)
 	for i in range(C.QUESTS.size()):
+		if i==Geo.UZ:continue
 		var task:Array=C.QUESTS[i]
 		var done:bool=i in game.sim.medals
 		var b:=button("",func():start_quest(i))
@@ -498,6 +527,7 @@ func start_quest(id:int) -> void:
 
 func show_locations() -> void:
 	var v:=screen("locations","Выбери водоём")
+	river_tile(v,false)
 	var grid:=GridContainer.new()
 	grid.columns=3
 	grid.size_flags_vertical=Control.SIZE_EXPAND_FILL
@@ -505,6 +535,7 @@ func show_locations() -> void:
 	grid.add_theme_constant_override("v_separation",18)
 	v.add_child(grid)
 	for i in range(C.LOCATIONS.size()):
+		if i==Geo.UZ:continue
 		var d:Dictionary=C.LOCATIONS[i]
 		var card:=button("",func():choose_peg(i))
 		card.size_flags_horizontal=Control.SIZE_EXPAND_FILL
@@ -575,7 +606,8 @@ func choose_peg(i:int) -> void:
 		place(dist,dest,Vector2(1,.5),Vector2(-82,-14),Vector2(78,28))
 		c.add_child(dest)
 	var travel:=hbox(c,9)
-	travel.add_child(button("На пирс",func():enter(i,Geo.nearest(chart.here) if chart.active else 1,true),163,52))
+	if i==Geo.UZ:travel.add_child(button("К мосту",func():enter(i,0),163,52))
+	else:travel.add_child(button("На пирс",func():enter(i,Geo.nearest(chart.here) if chart.active else 1,true),163,52))
 	var other:=button("Водоёмы",show_locations,0,52)
 	other.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	travel.add_child(other)

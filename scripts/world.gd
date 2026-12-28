@@ -51,6 +51,11 @@ func height_at(x:float,z:float) -> float:
 	var far:=far_shore(x)-z
 	var h:=maxf(near,far)
 	if h<0.:return h*.32
+	if region==Geo.UZ:
+		var low:=.48*(1.-exp(-h*1.13))+.022*minf(67.,maxf(0.,h-6.))
+		low+=smoothstep(.2,4.,h)*(.10*sin(x*.23+z*.39)+.062*cos(z*.8-x*.32)+.03*sin(x*1.66))
+		var ramp:=(1.-smoothstep(4.9,13.,absf(x-Geo.BRIDGE_X)))*smoothstep(10.5,17.,absf(z+5.))
+		return lerpf(.026+low,3.99,ramp)
 	var scale_h:float=Geo.GRADE[region]
 	var rough:=sin(x*.18+region)*cos(z*.16)*.36+sin(x*.43+z*.23)*.12
 	var hill:=maxf(0.,h-5.)*.036*(1.+sin(x*.048+region))
@@ -64,7 +69,7 @@ func height_at(x:float,z:float) -> float:
 
 func setup(l:Dictionary,initial_weather:=0) -> void:
 	location=l
-	region=[43,105,83,222,151,336,613,714,815].find(int(l.seed))
+	region=[43,105,83,222,151,336,613,714,815,923].find(int(l.seed))
 	rng.seed=int(l.seed)
 	environment()
 	terrain()
@@ -137,7 +142,7 @@ func terrain() -> void:
 	# Strips follow the true edge on both banks. Coarser ground behind the trail.
 	for i in range(-5,5):
 		ribbon(i*48.,48.,.75,[-3.,0.,.4,.8,1.2,1.6,2.,2.5,3.,3.5,4.,5.,6.,7.,8.,9.,10.,11.,12.,13.,14.,15.,16.,17.,18.,19.,20.,21.,22.,24.,26.,28.,30.,34.,38.,44.,52.,64.,80.],false,mat)
-	ribbon(-560.,1120.,2.,[-5.,0.,.7,1.5,2.5,4.,6.,9.,12.,16.,21.,27.,33.,42.,58.,72.,98.],true,mat)
+	ribbon(-560.,1120.,.8 if region==Geo.UZ else 2.,[-5.,0.,.7,1.5,2.5,4.,6.,9.,12.,16.,21.,27.,33.,42.,58.,72.,98.],true,mat)
 
 func ribbon(x0:float,width:float,step:float,rows:Array,distant:bool,mat:Material) -> void:
 	var st:=SurfaceTool.new()
@@ -166,7 +171,12 @@ func water() -> void:
 	water_mat.set_shader_parameter("region",region)
 	var coastline:=Image.create(2048,1,false,Image.FORMAT_RF)
 	for i in range(2048):coastline.set_pixel(i,0,Color(shore(i*.5-512.),0.,0.))
-	water_mat.set_shader_parameter("coastline",ImageTexture.create_from_image(coastline))
+	var river_edge:=ImageTexture.create_from_image(coastline)
+	water_mat.set_shader_parameter("coastline",river_edge)
+	ground.set_shader_parameter("bank_edge",river_edge)
+	if region==Geo.UZ:
+		for i in range(2048):coastline.set_pixel(i,0,Color(far_shore(i*.5-512.),0.,0.))
+		water_mat.set_shader_parameter("other_edge",ImageTexture.create_from_image(coastline))
 	var w:=G.mesh(self,p,water_mat,Vector3(0,0.025,-143))
 	w.layers=2
 	w.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -234,6 +244,9 @@ func update_reflection() -> void:
 	reflect_view.render_target_update_mode=SubViewport.UPDATE_ONCE
 
 func vegetation() -> void:
+	if region==Geo.UZ:
+		grass_and_stones()
+		return
 	if ResourceLoader.exists("res://assets/materials/vegetation.webp"):
 		texture_tree=load("res://assets/materials/vegetation.webp")
 	var types: Array[Array] = [[],[],[],[]]
@@ -354,15 +367,20 @@ func grass_and_stones() -> void:
 		var x:=rng.randf_range(-187,187)
 		var z:=shore(x)+rng.randf_range(0.20,9.5 if i%3==0 else 26.)
 		var is_reed:=z-shore(x)<1.9 and not opening(x)
-		if opening(x) and z-shore(x)<(4. if region==3 else 3.) and rng.randf()<0.986:continue
+		if region==Geo.UZ:
+			if absf(x-Geo.BRIDGE_X)<5.:continue
+			if absf(z-shore(x)-2.9-.38*sin(x*.32))<.43 and rng.randf()<.96:continue
+			is_reed=is_reed and z-shore(x)<.62 and sin(x*.34)>.28
+		if region!=Geo.UZ and opening(x) and z-shore(x)<(4. if region==3 else 3.) and rng.randf()<0.986:continue
 		var y:=height_at(x,z)
 		var h:=rng.randf_range(0.15,0.46) if not is_reed else rng.randf_range(0.65,1.52)
+		if region==Geo.UZ and not is_reed:h*=.57 if z-shore(x)<3.6 else 1.14
 		var b:=Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(h,h,h))
 		var t:=Transform3D(b,Vector3(x,y-0.02,z))
 		var color:=Color(0.19,0.29,0.10).lerp(Color(0.44,0.48,0.21),rng.randf_range(0.0,0.62))
 		if is_reed:rt.append(t);rc.append(color)
 		else:gt.append(t);gc.append(color)
-		if i%30==0:
+		if i%30==0 and region!=Geo.UZ:
 			var r:=rng.randf_range(0.05,0.32)
 			stone_t.append(Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(r,r*0.5,r*0.76)),Vector3(x,y+0.01,z)))
 			stone_c.append(Color(0.36,0.34,0.29).lightened(rng.randf_range(0,0.25)))
@@ -374,7 +392,8 @@ func grass_and_stones() -> void:
 	for i in range(460):
 		var x:=rng.randf_range(-185.,185.)
 		if opening(x):continue
-		var z:=shore(x)+rng.randf_range(-.25,1.15)
+		if region==Geo.UZ and (sin(x*.34)<.28 or absf(x-Geo.BRIDGE_X)<6.):continue
+		var z:=shore(x)+rng.randf_range(-.25,.42 if region==Geo.UZ else 1.15)
 		var root:=Vector3(x,height_at(x,z),z)
 		var h:=rng.randf_range(.8,1.69)
 		var b:=Basis(Vector3.FORWARD,rng.randf_range(-.22,.22))
@@ -440,7 +459,7 @@ func move_camera(new_yaw:float,new_pitch:float,new_zoom:float) -> void:
 		floor_y=lerpf(floor_y,.504,entry)
 	camera.position=Vector3(foot.x,floor_y+eye_height+bob,foot.y)
 	camera.rotation=Vector3(pitch-0.09,yaw,0)
-	camera.fov=lerpf(64.0,40.0,zoom)
+	camera.fov=lerpf(64.0,34.7,zoom)
 
 func ripple(p:Vector3) -> void:
 	ripple_time=0
@@ -508,6 +527,15 @@ func walk_to(p:Vector2) -> void:
 	else:
 		dock=pier_at(p)
 		if p.y<dock.end.y-.87:p.x=clampf(p.x,dock.position.x+.29,dock.end.x-.29)
+	if region==Geo.UZ:
+		var dx:=absf(p.x-Geo.BRIDGE_X)
+		if dx<5.4:
+			# Footpath remains open between the river pier and the approach.
+			if foot.y>5.1 and p.y>5.1 and foot.distance_to(p)<.8:
+				p.x=Geo.BRIDGE_X+signf(foot.x-Geo.BRIDGE_X)*5.41
+			else:p.y=clampf(p.y,1.82,5.1)
+		elif dx<8.:
+			p.y=maxf(p.y,lerpf(1.82,shore(p.x)+.35,smoothstep(5.4,8.,dx)))
 	foot=p
 	for group in foliage_sections:
 		group[0].visible=absf(p.x-group[1])<54.
@@ -546,9 +574,11 @@ func near_grove() -> void:
 	G.batch(self,quad,foliage,cards)
 
 func opening(x:float) -> bool:
+	if region==Geo.UZ:return absf(x-Geo.PEG_X[Geo.nearest(x)])<5.2
 	return absf(x-Geo.nearest_pier(region,x)[0])<1.38 or absf(x-Geo.PEG_X[Geo.nearest(x)])<4.2 or region==3 or (region==0 and sin(x*.064)>.14)
 
 func details() -> void:
+	if region==Geo.UZ:return
 	var id:=int(location.seed)
 	if region>=0:
 		var rock:=SphereMesh.new()
@@ -618,6 +648,9 @@ func section_grass(mesh:Mesh,mat:Material,poses:Array[Transform3D],colors:Array[
 		foliage_sections.append([batch,cell*24.+12.])
 
 func clear_cast(start:Vector3,aim:Vector3) -> bool:
+	if region==Geo.UZ:
+		# Overhead spinning cast cannot pass through the bridge slab.
+		if minf(start.x,aim.x)<Geo.BRIDGE_X+5.25 and maxf(start.x,aim.x)>Geo.BRIDGE_X-5.25:return false
 	var own:=pier_at(Vector2(start.x,start.z))
 	if pier_at(Vector2(aim.x,aim.z)).has_area():return false
 	for i in range(1,33):

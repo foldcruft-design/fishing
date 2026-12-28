@@ -7,6 +7,7 @@ signal selected(index:int)
 const PAD:=34.
 
 func plot(x:float,z:float) -> Vector2:
+	if region==Geo.UZ:return Vector2(PAD+(size.x-2.*PAD)*(x+180.)/360.,size.y*.68+z*2.35)
 	return Vector2(PAD+(size.x-2.*PAD)*(x+180.)/360.,size.y*.63+z*1.35)
 
 func _gui_input(e:InputEvent) -> void:
@@ -21,7 +22,16 @@ func _draw() -> void:
 		draw_line(Vector2(i*40.,0.),Vector2(i*40.,size.y),Color(1,1,1,.04))
 	for i in range(7):
 		draw_line(Vector2(0,i*40.),Vector2(size.x,i*40.),Color(1,1,1,.04))
-	for contour in [28.,17.,9.,3.,0.]:
+	if region==Geo.UZ:
+		var outer:=PackedVector2Array()
+		for i in range(161):
+			var m:float=(size.x*i/160.-PAD)/(size.x-2.*PAD)*360.-180.
+			outer.append(plot(m,Geo.opposite(region,m)))
+		outer.append(Vector2(size.x,0))
+		outer.append(Vector2.ZERO)
+		draw_colored_polygon(outer,Color("3a5240"))
+	var contours:=[5.,2.,0.] if region==Geo.UZ else [28.,17.,9.,3.,0.]
+	for contour in contours:
 		var points:=PackedVector2Array()
 		for i in range(161):
 			var x:=size.x*i/160.
@@ -33,6 +43,15 @@ func _draw() -> void:
 			points.append(size)
 			points.append(Vector2(0,size.y))
 			draw_colored_polygon(points,Color("3a5240"))
+	if region==Geo.UZ:
+		var px:=plot(Geo.BRIDGE_X,0.).x
+		draw_line(Vector2(px,0),Vector2(px,size.y),Color("b1b1a1"),13.)
+		draw_dashed_line(Vector2(px,0),Vector2(px,size.y),Color("fffbdf"),1.5,6.)
+		draw_string(ThemeDB.fallback_font,Vector2(px-20,size.y-10),"мост",HORIZONTAL_ALIGNMENT_LEFT,60,15,Color.WHITE)
+		for j in range(9):
+			var x:=plot(j*18.-10.,0.).x
+			draw_rect(Rect2(x,11.+j%3*3.,11.,7.),Color("cfad80"))
+		draw_rect(Rect2(plot(54.,0.).x-18.,27.,36.,9.),Color("b1bdba"))
 	for dock in Geo.PIERS[region]:
 		var start:=plot(dock[0],Geo.coast(region,dock[0]))
 		draw_line(start,start+Vector2.UP*dock[1]*1.35,Color("d9b786"),3.,true)

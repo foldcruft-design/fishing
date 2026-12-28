@@ -27,7 +27,7 @@ var stride:=0.
 var ui_time:=0.
 var last_state:=-1
 var toast_until:=0.
-var camera_drag:=false
+var close_view:=false
 var hour:=-1.
 var previous_target:=Vector3.INF
 var marker_tap:=-10.
@@ -76,16 +76,19 @@ func start_session(id:int,peg:=1) -> void:
 
 func relocate(peg:int) -> void:
 	if sim.state!=sim.State.READY:return
+	close_view=false
 	var x:float=Geo.PEG_X[peg]
 	sim.last_lake=sim.location
 	sim.last_peg=peg
 	sim.save()
 	world.walk_to(Vector2(x,world.shore(x)+1.2))
-	yaw=[-.34,.28,.21,-.37,-.52,-.06,-.22,.07,.29][sim.location] if peg==1 else atan2(world.shore(x+.5)-world.shore(x-.5),1.)*.56
-	pitch=-.104
+	if sim.location==Geo.UZ:
+		yaw=[1.26,-.64,-.24,-.78,-1.42,-1.28,.43][peg]
+	else:yaw=[-.34,.28,.21,-.37,-.52,-.06,-.22,.07,.29][sim.location] if peg==1 else atan2(world.shore(x+.5)-world.shore(x-.5),1.)*.56
+	pitch=.008 if sim.location==Geo.UZ else -.104
 	world.bob=0.
 	motion=Vector2.ZERO
-	world.move_camera(yaw,pitch,0.)
+	world.move_camera(yaw,pitch,float(close_view))
 	selected=false
 	gear.yaw_state=yaw+.29
 	gear.angle_state=.08
@@ -113,19 +116,28 @@ func tell(msg:String) -> void:
 func to_pier() -> void:
 	if not session or sim.state!=sim.State.READY:return
 	var dock:=Geo.nearest_pier(sim.location,world.foot.x)
+	if dock.is_empty():return
 	world.foot=Vector2(dock[0],world.shore(dock[0])-dock[1]+.64)
 	sim.last_peg=Geo.nearest(world.foot.x)
 	selected=false
 	motion=Vector2.ZERO
 	yaw=0.
 	pitch=-.12
-	world.move_camera(yaw,pitch,0.)
+	world.move_camera(yaw,pitch,float(close_view))
 	visual(.016)
 	world.update_reflection()
 
 func edge() -> Vector3:
 	if world.on_deck():return Vector3(world.foot.x,.035,minf(world.foot.y,world.shore(world.foot.x)-.08))
 	return Vector3(world.foot.x,.035,world.shore(world.foot.x)-.08)
+
+func toggle_lens() -> void:
+	if not session or sim.state!=sim.State.READY:return
+	close_view=not close_view
+	marker_tap=-10.
+	world.move_camera(yaw,pitch,float(close_view))
+	world.update_reflection()
+	ui.sync()
 
 func tap_water(p:Vector2) -> void:
 	if sim.state!=sim.State.READY:return
@@ -180,12 +192,13 @@ func retarget() -> void:
 	var offset:Vector3=previous_target-world.camera.global_position
 	yaw=atan2(-offset.x,-offset.z)
 	pitch=clampf(atan2(offset.y,Vector2(offset.x,offset.z).length())+.09,-.87,.45)
-	world.move_camera(yaw,pitch,0.)
+	world.move_camera(yaw,pitch,float(close_view))
 	pick(world.camera.unproject_position(previous_target))
 
 func cast() -> void:
 	if not selected or sim.state!=sim.State.READY:return
 	if sim.cast(gear.tip,aim,edge()):
+		close_view=false
 		previous_target=aim
 		ui.marker.visible=false
 		marker_tap=-10.
@@ -212,7 +225,7 @@ func release() -> void:
 	gear.hide_fish()
 	gear.rod_root.visible=true
 	sim.reset()
-	world.move_camera(yaw,pitch,0.)
+	world.move_camera(yaw,pitch,float(close_view))
 	ui.resume()
 	tell("Рыба отпущена. Выбери новую точку.")
 
@@ -237,7 +250,7 @@ func _physics_process(dt:float) -> void:
 	if sim.state==sim.State.FIGHT and absf(ui.rod_pad.axis.x)>.28:
 		sim.lean(ui.rod_pad.axis.x)
 		sim.brace_timer=.09
-	world.move_camera(yaw,pitch,0.)
+	world.move_camera(yaw,pitch,float(close_view))
 	sim.tick(dt)
 	if sim.state==sim.State.SWING and sim.elapsed>=.32:sim.launch(gear.tip)
 
@@ -335,11 +348,11 @@ func _input(e:InputEvent) -> void:
 	else:
 		travel=maxf(travel,press.distance_to(e.position))
 		if travel>5.:
-			var change:Vector2=e.position-last_pos
+			var change:Vector2=(e.position-last_pos)*(.5 if close_view else 1.)
 			last_pos=e.position
 			yaw=wrapf(yaw-change.x*.0034,-PI,PI)
 			pitch=clampf(pitch-change.y*.0028,-1.05,.63)
-			world.move_camera(yaw,pitch,0.)
+			world.move_camera(yaw,pitch,float(close_view))
 			var delta:Vector2=e.position-press
 			if swipe_strike and clock-pressed_at<.32 and -delta.y>58. and absf(delta.x)<-delta.y*.68:
 				swipe_strike=false
