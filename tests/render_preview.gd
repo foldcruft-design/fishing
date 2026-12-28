@@ -46,8 +46,8 @@ func run() -> void:
 		game.toggle_lens()
 		await shot("uz-"+str(k))
 		if k==5:
-			game.world.walk_to(Vector2(136.,12.))
-			game.yaw=-1.215
+			game.world.walk_to(Vector2(136.,11.1))
+			game.yaw=-1.21
 			game.pitch=.158
 			game.world.move_camera(game.yaw,game.pitch,1.)
 			game.world.update_reflection()

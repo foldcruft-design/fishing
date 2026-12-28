@@ -27,7 +27,7 @@ func blade(im:Image,x:float,h:float,lean:float,droop:float,width:float,c:Color) 
 
 func grass_texture(tall:bool) -> ImageTexture:
 	var im:=Image.create(384,384,false,Image.FORMAT_RGBA8)
-	for i in range(88 if tall else 76):
+	for i in range(92 if tall else 100):
 		var x:=r.randf_range(64.,320.)
 		var h:=r.randf_range(168.,370.)
 		var a:=r.randf_range(-1.,1.)
@@ -135,14 +135,14 @@ func grow(world:Node3D) -> void:
 		var far:=i%5==1 or i%5==2
 		var z:float=bank.far_shore(x)-off if far else bank.shore(x)+off
 		if x> -43. and z>16.45:continue
-		var h:=r.randf_range(.44,.91)*(.83+.19*sin(2.4*x+z)+.17*sin(z*1.8))
+		var h:=r.randf_range(.49,.94)*(.83+.19*sin(2.4*x+z)+.17*sin(z*1.8))
 		if off<.32:h*=.66
 		if not far:
 			h*=.44+.56*smoothstep(.15,.83,absf(off-2.9-.38*sin(.32*x)))
 			if z>13. and x> -43.:h*=.48
 		var c:=Color("7d974d").lerp(Color("b2ba66"),r.randf())
 		if off<1.6 and r.randf()<.31:c=Color("c49b58")
-		stamp(x,z,h,r.randf_range(.66,1.4),c,r.randf_range(-1.5,1.5))
+		stamp(x,z,h,r.randf_range(.87,1.51),c,r.randf_range(-1.5,1.5))
 	draw(fan,false,false)
 	for j in range(9500):
 		var x:=r.randf_range(-189.,189.)

@@ -143,6 +143,10 @@ func cottage(x:float,z:float,style:int,turn:float) -> void:
 	box(Vector3(w*.17,h+rise-.3,-1.7),.68,2.3,.73,Color("884e3a"))
 	box(Vector3(w*.17,h+rise+.88,-1.7),.84,.12,.87,Color("57534f"))
 	if z>25.:
+		for side in [-1,1]:
+			var slope:=atan2(rise,w*.5)
+			for j in range(15):
+				box(Vector3(side*w*.25,h+rise*.5+.10,(d+.7)*(j/14.-.5)),Vector2(w*.5,rise).length()+.71,.031,.037,roof.darkened(.3),-side*slope)
 		for i in range(16):
 			box(Vector3(0,.69+i*.15,d*.5+.011),w,.019,.028,paint.darkened(.32))
 		for j in range(2):
@@ -303,6 +307,9 @@ func hollow() -> void:
 		rod(p,p+Vector3(-.57,.11,.4*sin(i)),.035,bark)
 		last=p
 
+var crowns:Array[Transform3D]=[]
+var crown_colors:Array[Color]=[]
+
 func street_tree(x:float,z:float,h:float) -> void:
 	var p:=Vector3(x,.55,z)
 	bank.trunks.append(Vector2(x,z))
@@ -319,7 +326,12 @@ func street_tree(x:float,z:float,h:float) -> void:
 		var top:=fork+arm+Vector3.UP*h*rng.randf_range(.22,.39)
 		rod(fork,top,.18,bark)
 		rod(top,top+arm*.46+Vector3.UP,.086,bark)
-		scene.cluster(1 if j%3==0 else 2,top.x,top.z,h*.72,h*.94,.48+.043*j,a,top.y-h*.28)
+		# Use the crown only. A complete tree sprite here would leave a cut trunk in the air.
+		var size:=Vector3(.88*h,.63*h,1.)
+		var b:=Basis(Vector3.UP,a).scaled_local(size)
+		crowns.append(Transform3D(b,top+Vector3.UP*h*.105))
+		var v:=.52+.046*j
+		crown_colors.append(Color(v,v,v*.95))
 
 func village_lane() -> void:
 	# Road parallel to the meadow with a side street and an open verge.
@@ -362,8 +374,16 @@ func village_lane() -> void:
 		if i%11==0:continue
 		box(Vector3(x,.69+h*.5,15.35),.149,h,.084,Color("746453").lerp(silver,rng.randf()*.6),rng.randf_range(-.065,.065))
 	for y in [1.01,1.68]:box(Vector3(59.45,y,15.23),21.,.12,.1,pole)
-	for x in [15.,24.,32.,41.,49.,56.,63.,69.,82.,107.,116.,140.,158.]:
+	for x in [15.,24.,32.,41.,49.,56.,63.,69.,82.,107.,116.,126.,171.]:
 		street_tree(x,13.43,rng.randf_range(6.,9.2))
+	var canopy:=ShaderMaterial.new()
+	canopy.shader=preload("res://shaders/tree.gdshader")
+	canopy.set_shader_parameter("foliage",scene.GROVES)
+	canopy.set_shader_parameter("tile",Vector2(0.,.5))
+	canopy.set_shader_parameter("crown",true)
+	var quad:=QuadMesh.new()
+	quad.size=Vector2.ONE
+	G.batch(scene,quad,canopy,crowns,crown_colors).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# Slim blue-green standpipe and the small tripod above the round cover.
 	var pump:=Vector3(58.65,.73,16.18)
 	rod(pump,pump+Vector3.UP*1.16,.112,gate)
