@@ -49,7 +49,29 @@ func fight(weight:float,drag_level:float) -> RefCounted:
 	s.next_run=0.
 	return s
 
+func sample_uzdyanka() -> void:
+	var sample:=S.new()
+	sample.rng.seed=23267
+	sample.location=S.Geo.UZ
+	var large:=[0,0]
+	var limits:=true
+	var species:={}
+	for j in range(10000):
+		var place:=j%2
+		sample.lure=(j/2)%C.LURES.size()
+		sample.distance=7.
+		sample.position=Vector3(0.,0.,-1.) if place==0 else Vector3(-71.,0.,-.5)
+		sample.choose_fish()
+		var fish:Dictionary=C.FISH[sample.fish_id]
+		species[sample.fish_id]=true
+		if sample.fish_weight<fish.min or sample.fish_weight>fish.max or sample.state!=S.State.BITE:limits=false
+		if sample.fish_weight>=1.:large[place]+=1
+	print("UZ_DISTRIBUTION open=",large[0],"/5000 bridge=",large[1],"/5000 kg>=1")
+	check(large[0]>3450 and large[1]>large[0]+300 and large[1]<4900,"large fish prefer cover")
+	check(limits and species.size()==4,"species limits and manual strike window")
+
 func run() -> void:
+	sample_uzdyanka()
 	var sim:=S.new()
 	var dest:=Vector3(3,.035,-16)
 	var edge:=Vector3(0,.035,0)
@@ -341,6 +363,12 @@ func run() -> void:
 				valid=true
 				break
 		check(valid,"cast from default zoomed river view "+str(peg))
+	game.to_street()
+	check(game.world.foot.distance_to(Vector2(53.5,18.05))<.1,"street entrance")
+	for j in range(200):game.world.walk_to(game.world.foot+Vector2.RIGHT*.1)
+	check(game.world.foot.x>73. and game.world.foot.y>17.,"continuous village road")
+	for j in range(500):game.world.walk_to(game.world.foot+Vector2.UP*.1)
+	check(absf(game.world.foot.y-game.world.shore(game.world.foot.x)-.35)<.08,"meadow leads to the water")
 	game.relocate(0)
 	check(game.world.landmarks.kinds>=1000 and not game.world.on_deck(),"river landmarks and no artificial pier")
 	var target_bridge:=Vector3(S.Geo.BRIDGE_X,3.,-5.)

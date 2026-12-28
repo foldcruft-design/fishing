@@ -295,7 +295,13 @@ func choose_fish() -> void:
 			fish_id=pool[i]
 			break
 	var f:Dictionary=C.FISH[fish_id]
-	fish_weight=lerpf(f.min,f.max,pow(rng.randf(),2.1))
+	# Same lure-dependent species and strike window. Large fish hold in cover.
+	var covered:=location==Geo.UZ and (absf(position.x-Geo.BRIDGE_X)<15. or position.z-Geo.opposite(location,position.x)<2.6)
+	if location==Geo.UZ and rng.randf() < (.86 if covered else .71):
+		var lower:float=[1.,1.28,1.15,1.,1.05,1.2][fish_id]
+		fish_weight=lerpf(lower,f.max,pow(rng.randf(),1.72 if fish_id==1 else 1.16))
+	else:
+		fish_weight=lerpf(f.min,f.max,pow(rng.randf(),2.1))
 	state=State.BITE
 	pending=0.
 	bites+=1

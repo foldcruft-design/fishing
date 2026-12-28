@@ -117,6 +117,7 @@ func finish_batches() -> void:
 		G.mesh(self,walls.commit(),facade)
 	var m:=ShaderMaterial.new()
 	m.shader=preload("res://shaders/landmark.gdshader")
+	m.set_shader_parameter("uz",region==Geo.UZ)
 	if not beams.is_empty():G.batch(self,BoxMesh.new(),m,beams,beam_tints)
 	if not posts.is_empty():
 		var cyl:=CylinderMesh.new()

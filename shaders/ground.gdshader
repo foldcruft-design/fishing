@@ -25,7 +25,9 @@ void fragment(){
 	if(region==9){
 		float d=w.z-texture(bank_edge,vec2((w.x*2.+1024.5)/2048.,.5)).r;
 		float path=abs(d-2.9-.38*sin(w.x*.32))+.21*(coarse-.5)+.09*(n(w.xz*4.)-.5);
-		blend=smoothstep(.04,.31,w.y+.15*(coarse-.5))*(.23+.77*smoothstep(.22,.68,path));
+		float broken=.18+.49*n(w.xz*1.1);
+		blend=smoothstep(.03,.37,w.y+.28*(coarse-.5)+.095*(n(w.xz*5.)-.5))*(1.-broken*(1.-smoothstep(.18,.73,path)));
+		if(w.x> -41. && abs(w.z-19.5)<3.02+coarse*.48)blend*=.25;
 	}
 	vec2 a=w.xz/3.7;
 	vec2 b=w.xz/3.15;
@@ -44,7 +46,9 @@ void fragment(){
 	if(region==2){soil=mix(soil,vec3(.63,.47,.29),.23);turf*=vec3(1.1,1.,.77);}
 	if(region==9){
 		float variation=.69+.31*n(w.xz*.19)+.13*n(w.xz*1.1);
-		turf*=vec3(.39,.50,.36)*variation;
+		turf*=vec3(.46,.59,.31)*variation;
+		turf*=.71+.25*n(w.xz*9.)+.21*n(w.xz*vec2(2.2,22.));
+		contact*=.54+.46*smoothstep(4.5,7.2,abs(w.x+81.));
 		soil*=vec3(.76,.71,.64);
 	}
 	if(region==1 || region==4){turf*=vec3(.47,.53,.44);}

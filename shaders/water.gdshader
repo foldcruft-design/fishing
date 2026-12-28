@@ -73,7 +73,7 @@ void fragment(){
 	float glitter=pow(max(dot(refl,normalize(sun_direction)),0.0),135.0);
 	vec3 col=mix(base,sky_ref,fres*.74+(region==3?.045:.134))+vec3(0.88,0.77,0.53)*glitter*.45;
 	if(region==9){
-		col=mix(col,sky_ref,.15);
+		col=mix(col,sky_ref,.23)*vec3(.89,.94,.96);
 		col*=.54+.46*smoothstep(4.6,6.6,abs(w.x+81.));
 	}
 	col+=vec3(0.18,0.22,0.17)*max(ring,0.0)*0.15;

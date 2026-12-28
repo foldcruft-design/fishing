@@ -1,4 +1,5 @@
 shader_type spatial;
+uniform bool uz=false;
 varying vec3 world_pos;
 varying vec3 paint;
 varying float plank;
@@ -37,4 +38,31 @@ void fragment(){
 	ALBEDO=paint*pattern*(.66-.22*wet);
 	ROUGHNESS=.88-.4*wet;
 	SPECULAR=.13;
+	if(uz && abs(p.x+81.)<5.4 && p.y<4.24){
+		vec2 q=vec2(p.x+p.z,p.y);
+		float joint=abs(fract(q.y*3.+.013*noise(q*4.))-.5);
+		float wash=noise(q*vec2(4.,.78))*.55+noise(q*vec2(11.,1.4))*.45;
+		float lime=smoothstep(.57,.84,noise(q*4.)*.4+wash*.6);
+		float rust=smoothstep(.6,.81,wash)*smoothstep(2.5,4.2,p.y);
+		ALBEDO*=.61+.28*wash+.23*noise(q*23.)+.12*noise(q*.7);
+		ALBEDO+=vec3(.17,.148,.11)*lime;
+		ALBEDO=mix(ALBEDO,vec3(.24,.098,.045),rust*.55);
+		ALBEDO*=1.-.21*smoothstep(.471,.495,joint)*fade;
+		ALBEDO*=.67+.33*smoothstep(2.86,3.8,p.y);
+	}
+	if(uz && abs(p.y-.734)<.002 && p.x> -41.){
+		vec2 q=p.xz;
+		float edge=min(abs(q.y-19.5),q.y>22.14 ? abs(q.x-58.5) : 99.);
+		float gravel=noise(q*135.)*.38+noise(q*28.)*.32+noise(q*.76)*.30;
+		float cracks=1.-smoothstep(.0,.034,abs(noise(q*1.6+noise(q*7.)*.18)-.45));
+		float verge=smoothstep(2.24,2.77,edge+gravel*.34);
+		float patch=smoothstep(.60,.71,noise(q*vec2(.74,1.3))*.75+gravel*.25);
+		ALBEDO=mix(vec3(.175,.17,.169),vec3(.22,.184,.131),verge)*(.41+gravel);
+		ALBEDO*=1.-.3*patch-cracks*fade*.24;
+		ROUGHNESS=.89-.52*patch;
+	}
+	if(uz && p.y>1. && p.z>24. && fade>.0){
+		float board=noise(vec2(p.x*.9+p.z*1.2,p.y*76.));
+		ALBEDO*=1.+(board-.5)*.24*fade;
+	}
 }

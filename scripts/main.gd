@@ -83,9 +83,9 @@ func relocate(peg:int) -> void:
 	sim.save()
 	world.walk_to(Vector2(x,world.shore(x)+1.2))
 	if sim.location==Geo.UZ:
-		yaw=[1.36,-.53,.08,-.78,-1.42,-1.28,.43][peg]
+		yaw=[1.34,-.88,-.39,.025,-1.29,-1.17,.43][peg]
 	else:yaw=[-.34,.28,.21,-.37,-.52,-.06,-.22,.07,.29][sim.location] if peg==1 else atan2(world.shore(x+.5)-world.shore(x-.5),1.)*.56
-	pitch=([.069,.026,.025,.008,.052,.026,.04][peg] if sim.location==Geo.UZ else -.104)
+	pitch=([.054,.021,.011,-.026,.038,.026,.029][peg] if sim.location==Geo.UZ else -.104)
 	world.bob=0.
 	motion=Vector2.ZERO
 	world.move_camera(yaw,pitch,float(close_view))
@@ -112,6 +112,20 @@ func stop() -> void:
 func tell(msg:String) -> void:
 	ui.toast.text=msg
 	toast_until=clock+3.45
+
+func to_street() -> void:
+	if not session or sim.location!=Geo.UZ or sim.state!=sim.State.READY:return
+	world.walk_to(Vector2(53.5,18.05))
+	yaw=-1.66
+	pitch=.026
+	selected=false
+	close_view=false
+	motion=Vector2.ZERO
+	gear.yaw_state=yaw+.29
+	world.move_camera(yaw,pitch,0.)
+	visual(.016)
+	world.update_reflection()
+	tell("Слева за деревьями река. К воде можно вернуться через карту.")
 
 func to_pier() -> void:
 	if not session or sim.state!=sim.State.READY:return

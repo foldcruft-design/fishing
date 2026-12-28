@@ -51,7 +51,11 @@ func _draw() -> void:
 		for j in range(9):
 			var x:=plot(j*18.-10.,0.).x
 			draw_rect(Rect2(x,11.+j%3*3.,11.,7.),Color("cfad80"))
-		draw_rect(Rect2(plot(54.,0.).x-18.,27.,36.,9.),Color("b1bdba"))
+		draw_rect(Rect2(plot(91.,0.).x-18.,27.,36.,9.),Color("b1bdba"))
+		var y:=size.y-12.
+		draw_line(Vector2(plot(-40.,0.).x,y),Vector2(size.x,y),Color("81917f"),4.)
+		draw_line(Vector2(plot(58.,0.).x,y),Vector2(plot(58.,0.).x,size.y),Color("81917f"),4.)
+		draw_string(ThemeDB.fallback_font,Vector2(plot(58.,0.).x-20.,y-4.),"улица",HORIZONTAL_ALIGNMENT_LEFT,80,14,Color.WHITE)
 	for dock in Geo.PIERS[region]:
 		var start:=plot(dock[0],Geo.coast(region,dock[0]))
 		draw_line(start,start+Vector2.UP*dock[1]*1.35,Color("d9b786"),3.,true)

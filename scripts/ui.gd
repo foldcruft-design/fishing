@@ -607,7 +607,9 @@ func choose_peg(i:int) -> void:
 		place(dist,dest,Vector2(1,.5),Vector2(-82,-14),Vector2(78,28))
 		c.add_child(dest)
 	var travel:=hbox(c,9)
-	if i==Geo.UZ:travel.add_child(button("К мосту",func():enter(i,0),163,52))
+	if i==Geo.UZ:
+		travel.add_child(button("К мосту",func():enter(i,0),115,52))
+		travel.add_child(button("Улица",func():enter(i,2,false,true),108,52))
 	else:travel.add_child(button("На пирс",func():enter(i,Geo.nearest(chart.here) if chart.active else 1,true),163,52))
 	var other:=button("Водоёмы",show_locations,0,52)
 	other.size_flags_horizontal=Control.SIZE_EXPAND_FILL
@@ -956,7 +958,7 @@ func show_catch() -> void:
 	if s.earned:v.add_child(heavy("Медаль   /   "+C.QUESTS[s.location][1],17,GOLD))
 	v.add_child(amber(button("Отпустить",func():game.release(),0,62)))
 
-func enter(id:int,peg:int,pier:=false) -> void:
+func enter(id:int,peg:int,pier:=false,street:=false) -> void:
 	if not game.session or game.sim.location!=id:
 		var wait:=modal_start("loading",1.)
 		var art:=TextureRect.new()
@@ -975,6 +977,7 @@ func enter(id:int,peg:int,pier:=false) -> void:
 		game.relocate(peg)
 		resume()
 	else:game.start_session(id,peg)
+	if street:game.to_street()
 	if pier:
 		game.to_pier()
 		game.tell("Ты на пирсе. Для выхода иди в сторону берега.")

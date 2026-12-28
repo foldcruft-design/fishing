@@ -54,7 +54,13 @@ func height_at(x:float,z:float) -> float:
 	if region==Geo.UZ:
 		var low:=.48*(1.-exp(-h*1.13))+.022*minf(67.,maxf(0.,h-6.))
 		low+=smoothstep(.2,4.,h)*(.10*sin(x*.23+z*.39)+.062*cos(z*.8-x*.32)+.03*sin(x*1.66))
-		var ramp:=(1.-smoothstep(4.9,13.,absf(x-Geo.BRIDGE_X)))*smoothstep(10.5,17.,absf(z+5.))
+		# Broken lip of the floodplain and a waterlogged hollow around the willow.
+		low+=smoothstep(.0,.45,h)*(1.-smoothstep(1.3,3.,h))*(.049*sin(x*4.6+z*2.7)+.043*sin(7.*z-x*2.1))
+		if near>0. and x>34. and x<48.:
+			low-=.57*Geo.hill(x,41.,2.74)*Geo.hill(h,1.08+.33*sin(x*2.),.72)
+		if near>0. and x> -52.:
+			low=lerpf(low,.685,smoothstep(12.,15.,z)*smoothstep(-52.,-42.,x))
+		var ramp:=(1.-smoothstep(4.9,14.,absf(x-Geo.BRIDGE_X)))*smoothstep(10.5,17.,absf(z+5.))
 		return lerpf(.026+low,3.99,ramp)
 	var scale_h:float=Geo.GRADE[region]
 	var rough:=sin(x*.18+region)*cos(z*.16)*.36+sin(x*.43+z*.23)*.12
@@ -141,8 +147,10 @@ func terrain() -> void:
 	mat.set_shader_parameter("region",region)
 	# Strips follow the true edge on both banks. Coarser ground behind the trail.
 	for i in range(-5,5):
-		ribbon(i*48.,48.,.75,[-3.,0.,.4,.8,1.2,1.6,2.,2.5,3.,3.5,4.,5.,6.,7.,8.,9.,10.,11.,12.,13.,14.,15.,16.,17.,18.,19.,20.,21.,22.,24.,26.,28.,30.,34.,38.,44.,52.,64.,80.],false,mat)
-	ribbon(-560.,1120.,.8 if region==Geo.UZ else 2.,[-5.,0.,.7,1.5,2.5,4.,6.,9.,12.,16.,21.,27.,33.,42.,58.,72.,98.],true,mat)
+		var rows:=[-3.,0.,.4,.8,1.2,1.6,2.,2.5,3.,3.5,4.,5.,6.,7.,8.,9.,10.,11.,12.,13.,14.,15.,16.,17.,18.,19.,20.,21.,22.,24.,26.,28.,30.,34.,38.,44.,52.,64.,80.]
+		if region==Geo.UZ:rows=[-3.,-.3,0.,.18,.36,.56,.78,1.,1.2,1.4,1.6,1.8,2.,2.3,2.6,3.,3.5,4.,5.,6.,7.,8.,9.,10.,11.,12.,13.,14.,15.,16.,17.,18.,19.,20.,21.,22.,24.,26.,28.,30.,34.,38.,44.,52.,64.,80.]
+		ribbon(i*48.,48.,.30 if region==Geo.UZ else .75,rows,false,mat)
+	ribbon(-560.,1120.,.5 if region==Geo.UZ else 2.,[-5.,0.,.7,1.5,2.5,4.,6.,9.,12.,16.,21.,27.,33.,42.,58.,72.,98.],true,mat)
 
 func ribbon(x0:float,width:float,step:float,rows:Array,distant:bool,mat:Material) -> void:
 	var st:=SurfaceTool.new()
@@ -244,9 +252,7 @@ func update_reflection() -> void:
 	reflect_view.render_target_update_mode=SubViewport.UPDATE_ONCE
 
 func vegetation() -> void:
-	if region==Geo.UZ:
-		grass_and_stones()
-		return
+	if region==Geo.UZ:return # The meadow has its own grouped vegetation.
 	if ResourceLoader.exists("res://assets/materials/vegetation.webp"):
 		texture_tree=load("res://assets/materials/vegetation.webp")
 	var types: Array[Array] = [[],[],[],[]]
@@ -538,23 +544,28 @@ func walk_to(p:Vector2) -> void:
 		p.x=clampf(p.x,dock.position.x+.29,dock.end.x-.29)
 		p.y=maxf(p.y,dock.position.y+.26)
 	elif not pier_at(p).has_area() or p.distance_to(foot)>.8:
-		p.y=clampf(p.y,shore(p.x)+.35,shore(p.x)+26.)
+		p.y=clampf(p.y,shore(p.x)+.35,24.15 if region==Geo.UZ and p.x> -46. else shore(p.x)+26.)
 		for obstacle in trunks:
 			var delta:=p-obstacle
 			if delta.length()<.48:p=obstacle+delta.normalized()*.48
-		p.y=clampf(p.y,shore(p.x)+.35,shore(p.x)+26.)
+		p.y=clampf(p.y,shore(p.x)+.35,24.15 if region==Geo.UZ and p.x> -46. else shore(p.x)+26.)
 	else:
 		dock=pier_at(p)
 		if p.y<dock.end.y-.87:p.x=clampf(p.x,dock.position.x+.29,dock.end.x-.29)
 	if region==Geo.UZ:
+		if p.x> -46.:
+			# The road stays accessible where the river meanders away from it.
+			p.y=clampf(p.y,shore(p.x)+.35,24.15)
+			if p.x>49. and p.x<70. and absf(p.y-15.35)<.46:
+				p.y=15.35+(.47 if foot.y>15.35 else -.47)
 		var dx:=absf(p.x-Geo.BRIDGE_X)
 		if dx<5.4:
 			# Footpath remains open between the river pier and the approach.
 			if foot.y>5.1 and p.y>5.1 and foot.distance_to(p)<.8:
 				p.x=Geo.BRIDGE_X+signf(foot.x-Geo.BRIDGE_X)*5.41
-			else:p.y=clampf(p.y,1.82,5.1)
+			else:p.y=clampf(p.y,maxf(1.82,shore(p.x)+.35),5.1)
 		elif dx<8.:
-			p.y=maxf(p.y,lerpf(1.82,shore(p.x)+.35,smoothstep(5.4,8.,dx)))
+			p.y=maxf(p.y,maxf(shore(p.x)+.35,lerpf(1.82,shore(p.x)+.35,smoothstep(5.4,8.,dx))))
 	foot=p
 	for group in foliage_sections:
 		group[0].visible=absf(p.x-group[1])<54.

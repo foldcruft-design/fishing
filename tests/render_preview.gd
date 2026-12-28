@@ -32,7 +32,7 @@ func run() -> void:
 	game.ui.hud.visible=false
 	game.gear.visible=false
 	game.world.walk_to(Vector2(-40.,game.world.shore(-40.)+1.6))
-	game.yaw=1.38
+	game.yaw=1.437
 	game.pitch=.075
 	game.toggle_lens()
 	await shot("uz-bridge")
@@ -43,11 +43,11 @@ func run() -> void:
 		return
 	for k in [1,2,3,4,5,6]:
 		game.relocate(k)
-		if k!=3:game.toggle_lens()
+		game.toggle_lens()
 		await shot("uz-"+str(k))
 		if k==5:
-			game.yaw=-1.87
-			game.pitch=.29
+			game.yaw=-1.98
+			game.pitch=.165
 			game.world.move_camera(game.yaw,game.pitch,1.)
 			game.world.update_reflection()
 			await shot("uz-line")
@@ -57,6 +57,26 @@ func run() -> void:
 	game.pitch=.06
 	game.world.update_reflection()
 	await shot("uz-meadow")
+	game.to_street()
+	game.toggle_lens()
+	await shot("uz-street")
+	game.world.walk_to(Vector2(45.,17.65))
+	game.yaw=1.39
+	game.pitch=-.068
+	game.world.move_camera(game.yaw,game.pitch,1.)
+	game.world.update_reflection()
+	await shot("uz-cover")
+	game.world.walk_to(Vector2(41.8,game.world.shore(41.8)+3.6))
+	game.yaw=-.14
+	game.pitch=-.33
+	game.toggle_lens()
+	await shot("uz-willow")
+	game.world.walk_to(Vector2(-48.,game.world.shore(-48.)+1.4))
+	game.yaw=1.34
+	game.pitch=.04
+	game.world.move_camera(game.yaw,game.pitch,0.)
+	game.world.update_reflection()
+	await shot("uz-bend")
 	game.relocate(1)
 	game.gear.visible=true
 	game.ui.hud.visible=true
