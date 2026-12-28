@@ -263,6 +263,13 @@ func run() -> void:
 	await process_frame
 	game.ui.show_quests()
 	await process_frame
+	var quest_card=game.ui.modal.get_child(-1).get_child(0).get_child(1)
+	quest_card.pressed.emit()
+	for frame in range(4):await process_frame
+	check(game.session and game.sim.location==S.Geo.UZ and game.sim.rod==7 and game.sim.lure==9,"river quest loads Nano Zero and spoon")
+	game.stop()
+	game.sim.rod=0
+	game.sim.lure=0
 	game.ui.show_locations()
 	await process_frame
 	var feature=game.ui.modal.get_child(-1).get_child(0).get_child(1)
@@ -324,6 +331,16 @@ func run() -> void:
 		check(not game.pick(game.world.camera.unproject_position(Vector3(0,8,-2))),"sky blocked")
 		game.world.walk_to(Vector2(4.,-30.))
 		check(game.world.foot.y>game.world.shore(4.),"shore limit")
+	for peg in range(7):
+		game.relocate(peg)
+		game.toggle_lens()
+		var view_size:Vector2=game.get_viewport().get_visible_rect().size
+		var valid:=false
+		for row in range(1,9):
+			if game.pick(view_size*Vector2(.5,.53+row*.047)):
+				valid=true
+				break
+		check(valid,"cast from default zoomed river view "+str(peg))
 	game.relocate(0)
 	check(game.world.landmarks.kinds>=1000 and not game.world.on_deck(),"river landmarks and no artificial pier")
 	var target_bridge:=Vector3(S.Geo.BRIDGE_X,3.,-5.)

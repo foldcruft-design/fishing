@@ -472,7 +472,8 @@ func photo(i:int) -> Texture2D:
 	return at
 
 func river_tile(v:VBoxContainer,task:bool) -> void:
-	var b:=button("",func():start_quest(Geo.UZ) if task else choose_peg(Geo.UZ),0.,88.)
+	var action_callback:=start_quest.bind(Geo.UZ) if task else choose_peg.bind(Geo.UZ)
+	var b:=button("",action_callback,0.,88.)
 	v.add_child(b)
 	var cover:=TextureRect.new()
 	cover.mouse_filter=Control.MOUSE_FILTER_IGNORE

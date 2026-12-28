@@ -42,7 +42,11 @@ void fragment(){
 	float contact=.91+.09*coarse;
 	if(region==3){soil=mix(soil,vec3(.75,.655,.46),.46);blend*=smoothstep(.32,.68,w.y);}
 	if(region==2){soil=mix(soil,vec3(.63,.47,.29),.23);turf*=vec3(1.1,1.,.77);}
-	if(region==9){turf*=vec3(.78,1.04,.68);soil*=vec3(1.16,1.12,.92);}
+	if(region==9){
+		float variation=.69+.31*n(w.xz*.19)+.13*n(w.xz*1.1);
+		turf*=vec3(.39,.50,.36)*variation;
+		soil*=vec3(.76,.71,.64);
+	}
 	if(region==1 || region==4){turf*=vec3(.47,.53,.44);}
 	ALBEDO=mix(soil*vec3(.87,.91,.94),turf,blend)*(.87+coarse*.22)*(1.-wet*.35)*mix(.70,1.,arm.r)*contact;
 	ROUGHNESS=mix(max(.38,arm.g),.3,wet);

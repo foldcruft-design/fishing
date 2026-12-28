@@ -139,7 +139,8 @@ func settlement() -> void:
 		for i in range(-6,7):box(Vector3(x+i*.285,2.38,5.67),.038,4.28,.045,Color("77807b"))
 		box(Vector3(x-1.96,2.4,5.78),.16,4.8,.22,Color("b4b1a2"))
 		box(Vector3(x,2.3,5.77),.08,4.56,.082,Color("393f3c"))
-		for j in range(3):
+		if k in [1,4,6]:continue
+		for j in range(2+k%3):
 			var a:=Vector3(x-1.5,.4+j*.48,8.+rng.randf())
 			rod(a,a+Vector3(3.1,0,.19),.44,Color("695540"))
 	# Pale building with a colonnaded porch at the end of the meadow.
@@ -202,6 +203,16 @@ func groves() -> void:
 			scene.cluster(1 if k==1 and x< -40 else 2,x+sin(a)*2.,z+cos(a)*1.3,h*(1.-k*.09),h*rng.randf_range(.78,1.31),rng.randf_range(.56,.82),a)
 		for j in range(5):
 			scene.cluster(2,x+rng.randf_range(-9.,9.),z+3.,rng.randf_range(1.7,3.8),5.2,.53,.2*j)
+	# Curved ends of the fishing reach close against distant river woods.
+	for side in [-1,1]:
+		for i in range(56):
+			var x:float=side*rng.randf_range(221.,276.)
+			var z:=rng.randf_range(-102.,75.)
+			var h:=rng.randf_range(7.,18.)
+			scene.cluster(2,x,z,h,h*1.47,rng.randf_range(.41,.70),1.55)
+	for pos in [Vector2(-104.,14.),Vector2(-100.,-22.),Vector2(-72.,-28.),Vector2(69.,-40.),Vector2(179.,32.)]:
+		for a in [0.,1.02,2.17]:
+			scene.cluster(1 if pos.x< -85. else 2,pos.x,pos.y,12.,14.,.72,a)
 	# Broken stretches of willows and low bushes along the outer loops.
 	for x in [-177.,-151.,-116.,-94.,-9.,89.,148.,179.]:
 		var z:float=bank.far_shore(x)-rng.randf_range(5.5,12.)
@@ -213,30 +224,30 @@ func shore_plants() -> void:
 	var reeds:Array[Transform3D]=[]
 	var tint:Array[Color]=[]
 	# Staggered gaps at the bends. Most of the tall vegetation is on the far bank.
-	for i in range(2100):
+	for i in range(7300):
 		var x:=rng.randf_range(-215.,215.)
-		var near_side:=i%5==0
+		var near_side:=i%11==0
 		if absf(x-X)<5.4:continue
 		if near_side and (bank.opening(x) or sin(x*.34)<.35):continue
-		var b:=rng.randf_range(-.24,2.1)
+		var b:=rng.randf_range(-.24,1.82)
 		var z:float=bank.shore(x)+b*.42 if near_side else bank.far_shore(x)-b
 		var h:float=rng.randf_range(.6,1.63)*(.78+.27*sin(x*.13)+.18*cos(x*.62))
 		var y:float=bank.height_at(x,z)
-		if i%2==0:
-			scene.cluster(3,x,z,h,h*2.15,rng.randf_range(.56,.86),rng.randf_range(-1.,1.))
+		if i%5==0 and not near_side:
+			scene.cluster(3,x,z,h*1.24,h*1.65,rng.randf_range(.39,.66),rng.randf_range(-1.48,1.48),y-.09)
 		else:
-			reeds.append(Transform3D(Basis(Vector3.UP,rng.randf()*PI).scaled_local(Vector3(.82*h,h,.89*h)),Vector3(x,y-.07,z)))
-			tint.append(Color("698133").lerp(Color("acac56"),rng.randf()*.72))
+			reeds.append(Transform3D(Basis(Vector3.UP,rng.randf()*PI).scaled_local(Vector3(.62*h,h*1.28,.68*h)),Vector3(x,y-.07,z)))
+			tint.append(Color("35481b").lerp(Color("7f8e32"),rng.randf()*.72))
 	var mat:=ShaderMaterial.new()
 	mat.shader=preload("res://shaders/vegetation.gdshader")
 	mat.set_shader_parameter("is_reed",1.)
 	bank.plant_mats.append(mat)
 	bank.section_grass(bank.blade_mesh(true),mat,reeds,tint)
-	for i in range(530):
+	for i in range(990):
 		var x:=rng.randf_range(-213.,210.)
 		if absf(x-X)<9.:continue
 		var z:float=bank.far_shore(x)-rng.randf_range(4.,24.)
-		scene.cluster(3,x,z,rng.randf_range(.49,1.12),rng.randf_range(2.,5.),rng.randf_range(.65,.94),rng.randf_range(-1.3,1.3))
+		scene.cluster(3,x,z,rng.randf_range(.58,1.24),rng.randf_range(1.3,3.8),rng.randf_range(.42,.72),rng.randf_range(-1.4,1.4))
 	# Short floating leaf margins, never a carpet across the casting lanes.
 	var leaves:Array[Transform3D]=[]
 	var pad:=CylinderMesh.new()

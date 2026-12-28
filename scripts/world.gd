@@ -374,16 +374,34 @@ func grass_and_stones() -> void:
 		if region!=Geo.UZ and opening(x) and z-shore(x)<(4. if region==3 else 3.) and rng.randf()<0.986:continue
 		var y:=height_at(x,z)
 		var h:=rng.randf_range(0.15,0.46) if not is_reed else rng.randf_range(0.65,1.52)
-		if region==Geo.UZ and not is_reed:h*=.57 if z-shore(x)<3.6 else 1.14
+		if region==Geo.UZ and not is_reed:
+			var margin:=z-shore(x)
+			h*=1.08 if margin>3.6 else (.72 if margin>2.2 else 1.23)
+			if absf(x-Geo.PEG_X[Geo.nearest(x)])<2.1:h*=.65
 		var b:=Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(h,h,h))
 		var t:=Transform3D(b,Vector3(x,y-0.02,z))
 		var color:=Color(0.19,0.29,0.10).lerp(Color(0.44,0.48,0.21),rng.randf_range(0.0,0.62))
+		if region==Geo.UZ:
+			color*=.70+.14*sin(x*.53+z*.91)
+			color.a=1.
 		if is_reed:rt.append(t);rc.append(color)
 		else:gt.append(t);gc.append(color)
 		if i%30==0 and region!=Geo.UZ:
 			var r:=rng.randf_range(0.05,0.32)
 			stone_t.append(Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(r,r*0.5,r*0.76)),Vector3(x,y+0.01,z)))
 			stone_c.append(Color(0.36,0.34,0.29).lightened(rng.randf_range(0,0.25)))
+	if region==Geo.UZ:
+		# Tufts of fine fescue and sedges on both edges of the towpath.
+		for i in range(12500):
+			var x:=rng.randf_range(-187.,187.)
+			var off:=rng.randf_range(.04,2.52)
+			if absf(x-Geo.BRIDGE_X)<5.2 or off>2.48+.38*sin(x*.32):continue
+			var z:=shore(x)+off
+			var h:=rng.randf_range(.19,.62)*(.81+.22*sin(x*1.41+off))
+			if absf(x-Geo.PEG_X[Geo.nearest(x)])<1.6:h*=.55
+			var b:=Basis(Vector3.UP,rng.randf()*TAU).scaled_local(Vector3(.56,h,.56))
+			gt.append(Transform3D(b,Vector3(x,height_at(x,z)-.028,z)))
+			gc.append(Color("364622").lerp(Color("87923d"),rng.randf()*.74))
 	section_grass(normal_blades,grass_mat,gt,gc)
 	section_grass(reeds,reed_mat,rt,rc)
 	# Distinct cattail heads above the blades along the waterline.
@@ -440,6 +458,7 @@ func update_time(hour:float) -> void:
 	var day:=clampf(sin((clock-5.0)/15.0*PI),0.10,1.0)
 	sun.light_color=Color(1.0,0.72,0.48).lerp(Color(1.0,0.96,0.90),day)
 	sun.light_energy=(0.50+day*0.66)*(1.0-0.30*weather)
+	if region==Geo.UZ:sun.light_energy*=.83
 	sun.rotation_degrees=Vector3(-8-day*47,152+(clock-6)*11,0)
 	env.ambient_light_energy=(0.46+day*0.19)*(1.0-0.13*weather)
 	sky_mat.set_shader_parameter("daylight",day)

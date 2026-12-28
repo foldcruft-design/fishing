@@ -31,6 +31,9 @@ func run() -> void:
 	game.start_session(9,0)
 	game.ui.hud.visible=false
 	game.gear.visible=false
+	game.world.walk_to(Vector2(-40.,game.world.shore(-40.)+1.6))
+	game.yaw=1.38
+	game.pitch=.075
 	game.toggle_lens()
 	await shot("uz-bridge")
 	var cover:=root.get_texture().get_image()
@@ -44,10 +47,16 @@ func run() -> void:
 		await shot("uz-"+str(k))
 		if k==5:
 			game.yaw=-1.87
-			game.pitch=.16
+			game.pitch=.29
 			game.world.move_camera(game.yaw,game.pitch,1.)
 			game.world.update_reflection()
 			await shot("uz-line")
+	game.relocate(1)
+	game.yaw=-.20
+	game.world.move_camera(game.yaw,.06,0.)
+	game.pitch=.06
+	game.world.update_reflection()
+	await shot("uz-meadow")
 	game.relocate(1)
 	game.gear.visible=true
 	game.ui.hud.visible=true
