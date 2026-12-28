@@ -10,16 +10,21 @@ void vertex(){
 	float h = max(0.,VERTEX.y);
 	VERTEX.x += h*h*gust*(.022+wind*.14);
 	VERTEX.z += h*h*(.009+.06*wind)*sin(TIME*1.2+p.x*.72);
-	shade = COLOR.rgb*(.62+smoothstep(.0,.84,h)*.53);
+	shade = COLOR.rgb*(.42+smoothstep(.0,.84,h)*.41);
+	shade *= vec3(.87,.94,.98)*(.91+.10*sin(p.x*3.2+p.z*1.72));
 	NORMAL = normalize(vec3(.26*NORMAL.x,.96,.26*NORMAL.z));
 }
 void fragment(){
 	vec4 leaf=texture(blades,UV);
-	if(volume)leaf=vec4(1.);
+	if(volume){
+		leaf=vec4(1.);
+	}else{
+		leaf.a*=smoothstep(.0,.18,min(UV.x,1.-UV.x))*smoothstep(.0,.085,1.-UV.y);
+	}
 	ALPHA=leaf.a;
-	ALPHA_SCISSOR_THRESHOLD=.35;
+	ALPHA_SCISSOR_THRESHOLD=.30;
 	ALBEDO=leaf.rgb*shade;
 	ROUGHNESS=.86;
 	SPECULAR=.12;
-	BACKLIGHT=ALBEDO*.25;
+	BACKLIGHT=ALBEDO*.17;
 }

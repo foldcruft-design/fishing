@@ -32,7 +32,7 @@ func run() -> void:
 	game.ui.hud.visible=false
 	game.gear.visible=false
 	game.world.walk_to(Vector2(-40.,game.world.shore(-40.)+1.6))
-	game.yaw=1.437
+	game.yaw=1.468
 	game.pitch=.075
 	game.toggle_lens()
 	await shot("uz-bridge")
@@ -46,8 +46,9 @@ func run() -> void:
 		game.toggle_lens()
 		await shot("uz-"+str(k))
 		if k==5:
-			game.yaw=-1.98
-			game.pitch=.165
+			game.world.walk_to(Vector2(136.,12.))
+			game.yaw=-1.215
+			game.pitch=.158
 			game.world.move_camera(game.yaw,game.pitch,1.)
 			game.world.update_reflection()
 			await shot("uz-line")
@@ -68,7 +69,7 @@ func run() -> void:
 	await shot("uz-cover")
 	game.world.walk_to(Vector2(41.8,game.world.shore(41.8)+3.6))
 	game.yaw=-.14
-	game.pitch=-.33
+	game.pitch=-.305
 	game.toggle_lens()
 	await shot("uz-willow")
 	game.world.walk_to(Vector2(-48.,game.world.shore(-48.)+1.4))

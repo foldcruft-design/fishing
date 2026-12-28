@@ -55,4 +55,9 @@ void fragment(){
 	ALBEDO=mix(soil*vec3(.87,.91,.94),turf,blend)*(.87+coarse*.22)*(1.-wet*.35)*mix(.70,1.,arm.r)*contact;
 	ROUGHNESS=mix(max(.38,arm.g),.3,wet);
 	SPECULAR=.19+wet*.27;
+	if(region==9){
+		SPECULAR=.085;
+		ROUGHNESS=max(ROUGHNESS,.79);
+		ALBEDO*=1.-.32*wet;
+	}
 }

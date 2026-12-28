@@ -83,7 +83,7 @@ func relocate(peg:int) -> void:
 	sim.save()
 	world.walk_to(Vector2(x,world.shore(x)+1.2))
 	if sim.location==Geo.UZ:
-		yaw=[1.34,-.88,-.39,.025,-1.29,-1.17,.43][peg]
+		yaw=[1.34,-.88,-.39,.025,-1.29,-1.17,-.28][peg]
 	else:yaw=[-.34,.28,.21,-.37,-.52,-.06,-.22,.07,.29][sim.location] if peg==1 else atan2(world.shore(x+.5)-world.shore(x-.5),1.)*.56
 	pitch=([.054,.021,.011,-.026,.038,.026,.029][peg] if sim.location==Geo.UZ else -.104)
 	world.bob=0.
@@ -116,7 +116,7 @@ func tell(msg:String) -> void:
 func to_street() -> void:
 	if not session or sim.location!=Geo.UZ or sim.state!=sim.State.READY:return
 	world.walk_to(Vector2(53.5,18.05))
-	yaw=-1.66
+	yaw=-1.637
 	pitch=.026
 	selected=false
 	close_view=false

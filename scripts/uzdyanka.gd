@@ -110,7 +110,13 @@ func cottage(x:float,z:float,style:int,turn:float) -> void:
 		h=3.14
 		paint=Color("c58b3a") if style==0 else Color("664132")
 		if style==3:paint=Color("a7c7b9")
+		roof=[Color("2d3634"),Color("4b4d52"),Color("374148"),Color("576e6a"),Color("704631")][style]
+		if x==93.:
+			w=10.6
+			d=9.4
+			h=3.78
 	var rise:=w*(.38 if style!=2 else .29)
+	if z>25. and x!=74.:rise*=.78+.23*sin(x)
 	frame=Transform3D(Basis(Vector3.UP,turn),Vector3(x,bank.height_at(x,z)-.23,z))
 	box(Vector3(0,h*.5,0),w,h,d,paint)
 	box(Vector3(0,.38,0),w+.12,.78,d+.12,Color("827b70"))
@@ -189,13 +195,13 @@ func settlement() -> void:
 
 func overhead() -> void:
 	var last:=Vector3.ZERO
-	for pos in [Vector2(65,-110),Vector2(101,-65),Vector2(128,-23),Vector2(151,9.3),Vector2(174,49)]:
+	for pos in [Vector2(65,-110),Vector2(101,-65),Vector2(142,-38),Vector2(156,6.6),Vector2(160,23.64)]:
 		var foot:=Vector3(pos.x,bank.height_at(pos.x,pos.y),pos.y)
 		var top:=foot+Vector3.UP*8.46
 		var wood:=Color("534535")
 		rod(foot,top,.23,wood)
 		box(foot+Vector3.UP*.62,.38,1.62,.35,Color("65655c"))
-		if pos.x==151 or pos.x==101:
+		if pos.x==156 or pos.x==101:
 			var leg:=foot+Vector3(1.7,-.19,-1.14)
 			rod(leg,top-Vector3.UP*.69,.21,wood)
 			box(leg+Vector3.UP*.64,.38,1.48,.38,Color("67675d"))
@@ -237,7 +243,7 @@ func groves() -> void:
 		for i in range(56):
 			var x:float=side*rng.randf_range(221.,276.)
 			var z:=rng.randf_range(-102.,75.)
-			var h:=rng.randf_range(7.,18.)
+			var h:=rng.randf_range(5.,12.)
 			scene.cluster(2,x,z,h,h*1.47,rng.randf_range(.41,.70),1.55)
 	for pos in [Vector2(-94.,16.),Vector2(-93.,-28.),Vector2(-72.,-36.),Vector2(214.,-81.),Vector2(179.,42.)]:
 		for a in [0.,1.02,2.17]:
@@ -246,7 +252,7 @@ func groves() -> void:
 		var x:=rng.randf_range(-209.,-131.)
 		scene.cluster(2,x,rng.randf_range(-51.,-34.),rng.randf_range(3.,6.3),8.,.54,rng.randf()*.7)
 	# Broken stretches of willows and low bushes along the outer loops.
-	for x in [-183.,-140.,-116.,-94.,-36.,87.,184.]:
+	for x in [-183.,-140.,-116.,-94.,-36.,87.]:
 		var z:float=bank.far_shore(x)-rng.randf_range(5.5,12.)
 		var h:=rng.randf_range(5.,9.)
 		for a in [0.,1.16,2.14]:scene.cluster(1,x,z,h,h*1.26,.68,a)
@@ -279,12 +285,13 @@ func hollow() -> void:
 		var a:=j*2.39
 		var side:=Vector3(cos(a),0,sin(a))
 		var mid:=base+side*.27+Vector3.UP*.74
-		var tip:=base+side*rng.randf_range(.43,1.08)+Vector3.UP*rng.randf_range(1.39,2.46)
+		var tip:=base+side*rng.randf_range(.43,1.08)+Vector3.UP*rng.randf_range(1.18,2.04)
 		rod(base+side*.12,mid,.036,bark)
-		rod(mid,tip,.017,bark)
+		rod(mid,tip,.013,bark)
+		rod(tip,tip+side.rotated(Vector3.UP,.8)*.21+Vector3.UP*.26,.006,bark)
 		for k in range(3):
 			var t:=mid.lerp(tip,.3*k)
-			rod(t,t+side.rotated(Vector3.UP,1.6*k)*.24+Vector3.UP*.34,.011,bark)
+			rod(t,t+side.rotated(Vector3.UP,1.6*k)*.24+Vector3.UP*.34,.007,bark)
 	scene.cluster(2,41.,base.z,1.36,1.57,.70,.9)
 	var stump:=Vector3(44.2,.35,bank.shore(44.2)+1.58)
 	rod(stump,stump+Vector3(.1,.76,0),.45,bark)
@@ -297,19 +304,22 @@ func hollow() -> void:
 		last=p
 
 func street_tree(x:float,z:float,h:float) -> void:
-	var p:=Vector3(x,.66,z)
+	var p:=Vector3(x,.55,z)
 	bank.trunks.append(Vector2(x,z))
-	var fork:=p+Vector3(.26,2.,-.3)
+	var fork:=p+Vector3(.26*sin(x),1.85+cos(x)*.24,-.34)
 	var bark:=Color("4c4031")
-	rod(p,fork,.54,bark)
-	if x<70:rod(p,p.lerp(fork,.56),.567,Color("cbc6af"))
+	rod(p,fork,.48,bark)
+	for j in range(5):
+		var a:=Vector3.RIGHT.rotated(Vector3.UP,j*1.257)
+		rod(p+Vector3.UP*.43,p+a*.64,.21,bark)
+	if x<70:rod(p,p.lerp(fork,.56),.49,Color("cbc6af"))
 	for j in range(6):
 		var a:=j*2.39
 		var arm:=Vector3(cos(a),0,sin(a))*h*.23
 		var top:=fork+arm+Vector3.UP*h*rng.randf_range(.22,.39)
 		rod(fork,top,.18,bark)
 		rod(top,top+arm*.46+Vector3.UP,.086,bark)
-		scene.cluster(2,top.x,top.z,h*.66,h*.91,.49+.043*j,a,top.y-h*.27)
+		scene.cluster(1 if j%3==0 else 2,top.x,top.z,h*.72,h*.94,.48+.043*j,a,top.y-h*.28)
 
 func village_lane() -> void:
 	# Road parallel to the meadow with a side street and an open verge.
@@ -320,7 +330,23 @@ func village_lane() -> void:
 	box(Vector3(76.,.67,19.5),233.,.128,5.3,road)
 	box(Vector3(58.5,.67,44.32),5.41,.128,44.4,road)
 	for x in [-35.,-14.,8.,28.,44.,74.,93.,110.,129.,149.,170.]:
-		cottage(x,34.8,0 if x==74. else (3 if x==28. else 1),PI+rng.randf_range(-.11,.11))
+		var style:=0 if x==74. else (3 if x==28. else (4 if x==110. else 1))
+		var turn:=PI+rng.randf_range(-.11,.11)
+		if x in [93.,-14.,8.,129.]:turn+=PI*.5
+		cottage(x,34.8+1.3*sin(x),style,turn)
+		if x!=74.:
+			scene.cluster(2,x-7.,28.4,6.1,7.3,.57,.53)
+			scene.cluster(2,x-6.,28.,4.7,5.1,.55,1.54)
+	# Low corrugated lean-to at the end of the ochre cottage.
+	box(Vector3(81.,2.03,31.7),4.8,2.86,6.,Color("566c66"))
+	box(Vector3(81.,3.69,31.7),5.26,.15,6.52,Color("718086"),.13)
+	box(Vector3(81.,2.62,28.69),3.7,.97,.15,Color("acc6bf"))
+	for j in range(5):box(Vector3(79.4+j*.79,2.62,28.59),.67,.82,.09,Color("2c4547"))
+	for j in range(33):
+		var a:=rng.randf_range(24.,105.)
+		scene.cluster(2,a,13.32,rng.randf_range(1.6,3.8),4.5,.58,rng.randf()*PI)
+	for pos in [Vector2(-39.,19.5),Vector2(185.,19.5),Vector2(57.,63.)]:
+		for i in range(4):scene.cluster(2,pos.x,pos.y,9.,17.,.49,.79*i)
 	for j in range(80):
 		var x:=j*2.76-34.
 		if absf(x-58.5)<4.4:continue
@@ -333,17 +359,18 @@ func village_lane() -> void:
 	for i in range(119):
 		var x:=49.+i*.176
 		var h:=rng.randf_range(1.25,1.6)
+		if i%11==0:continue
 		box(Vector3(x,.69+h*.5,15.35),.149,h,.084,Color("746453").lerp(silver,rng.randf()*.6),rng.randf_range(-.065,.065))
 	for y in [1.01,1.68]:box(Vector3(59.45,y,15.23),21.,.12,.1,pole)
 	for x in [15.,24.,32.,41.,49.,56.,63.,69.,82.,107.,116.,140.,158.]:
 		street_tree(x,13.43,rng.randf_range(6.,9.2))
 	# Slim blue-green standpipe and the small tripod above the round cover.
-	var pump:=Vector3(56.3,.73,15.98)
+	var pump:=Vector3(58.65,.73,16.18)
 	rod(pump,pump+Vector3.UP*1.16,.112,gate)
 	rod(pump+Vector3.UP*1.09,pump+Vector3(0,1.09,.29),.076,silver)
 	rod(pump+Vector3(0,1.09,.29),pump+Vector3(0,.98,.29),.073,silver)
 	rod(pump+Vector3.UP*1.16,pump+Vector3(-.28,1.23,0),.04,pole)
-	var cap:=Vector3(40.,.69,14.95)
+	var cap:=Vector3(40.,.69,15.36)
 	rod(cap,cap+Vector3.UP*.157,1.11,Color("776955"))
 	var knot:=cap+Vector3.UP*1.43
 	for j in range(3):
