@@ -128,53 +128,59 @@ func grow(world:Node3D) -> void:
 	bank=world
 	r.seed=23245
 	var fan:=panels()
-	for i in range(31500):
-		var x:=r.randf_range(-190.,190.)
+	for i in range(78500):
+		var x:=r.randf_range(-492.,492.)
 		if absf(x-Geo.BRIDGE_X)<5.35:continue
-		var off:=r.randf_range(-.09,2.8) if i%2==0 else r.randf_range(.28,23.)
+		var off:=r.randf_range(-.09,2.8) if i%2==0 else r.randf_range(.28,14. if i%7 else 42.)
 		var far:=i%5==1 or i%5==2
 		var z:float=bank.far_shore(x)-off if far else bank.shore(x)+off
-		if x> -43. and z>16.45:continue
+		if x> -43. and x<196. and z>48.44:continue
 		var h:=r.randf_range(.49,.94)*(.83+.19*sin(2.4*x+z)+.17*sin(z*1.8))
 		if off<.32:h*=.66
 		if not far:
-			h*=.44+.56*smoothstep(.15,.83,absf(off-2.9-.38*sin(.32*x)))
-			if z>13. and x> -43.:h*=.48
+			var gap:=minf(absf(off-Geo.path(x)),absf(absf(off-Geo.track(x))-.68))
+			if z>8. and z<49.:gap=minf(gap,absf(x-Geo.cut(z))*.47)
+			if gap<.19:continue
+			h*=.7*smoothstep(.13,.58,gap)
+			if z>39. and x> -43.:h*=.48
 		var c:=Color("7d974d").lerp(Color("b2ba66"),r.randf())
 		if off<1.6 and r.randf()<.31:c=Color("c49b58")
 		stamp(x,z,h,r.randf_range(.87,1.51),c,r.randf_range(-1.5,1.5))
 	draw(fan,false,false)
-	for j in range(9500):
-		var x:=r.randf_range(-189.,189.)
+	for j in range(23500):
+		var x:=r.randf_range(-492.,492.)
 		if absf(x-Geo.BRIDGE_X)<5.35:continue
 		var z:float=bank.shore(x)+r.randf_range(.05,2.1)
 		if j%5==1:z=bank.far_shore(x)-r.randf_range(.05,1.2)
-		if j%7==0 and x> -39.:z=r.randf_range(14.86,16.79)
+		if j%7==0 and x> -39. and x<188.:z=r.randf_range(46.86,48.79)
 		var h:=r.randf_range(.38,.93)*(.89+.16*cos(x*2.1))
 		if z>14.:h*=.55
+		if absf(z-bank.shore(x)-Geo.path(x))<.32:continue
+		h*=.69
 		stamp(x,z,h,r.randf_range(.77,1.22),Color("b1ba73").lerp(Color("728339"),r.randf()),r.randf()*TAU)
 	draw(sedge(),true,false)
 	for layer in [0,1]:
-		for i in range(5100 if layer==0 else 2450):
+		for i in range(12600 if layer==0 else 5300):
 			if i<210:
 				var patch_x:=r.randf_range(-188.,-148.)
 				var margin:float=bank.far_shore(patch_x)
 				stamp(patch_x,margin-r.randf_range(-.24,1.8),r.randf_range(1.25,1.96),1.22,Color("869639") if layer==0 else Color.WHITE,r.randf()*TAU)
 				continue
-			var x:=r.randf_range(-190.,190.)
+			var x:=r.randf_range(-492.,492.)
 			var near:=i%4==0
 			if absf(x-Geo.BRIDGE_X)<5.3:continue
 			var bridge:=x> -76. and x< -54.
 			if near and not bridge and (bank.opening(x) or sin(x*.29)<.64):continue
-			var high:=x< -145. or (x>8. and x<34.) or (near and bridge)
+			var high:=(x< -145. and x> -202.) or (x>214. and sin(x*.058)>.4) or (x>8. and x<34.) or (near and bridge)
 			var power:=.68+.21*sin(x*.25)+.16*sin(x*1.18)
 			if high:power=1.+.11*sin(x*.94)
-			if not near and (bridge or (x> -15. and x<6.) or x>136.):power*=.31
+			if not near and (bridge or (x> -15. and x<6.) or (x>136. and x<202.)):power*=.31
 			if power<.32:continue
 			var off:=r.randf_range(-.36,1.75) if layer==0 else r.randf_range(-.49,.72)
 			if near:off*=.48
+			if not near and absf(x-Geo.PEG_X[Geo.nearest(x)])<1.6 and x> -149.:power*=.61
 			var z:float=bank.shore(x)+off if near else bank.far_shore(x)-off
-			var h:=power*r.randf_range(1.25,1.98)
+			var h:=power*r.randf_range(1.06,1.74)
 			if layer==0:
 				stamp(x,z,h,1.32,Color("748844").lerp(Color("b5b95e"),r.randf()*.81),r.randf()*PI)
 			else:

@@ -1,4 +1,5 @@
 shader_type sky;
+uniform bool winter=false;
 uniform bool panorama=false;
 uniform float rotation_offset=0.;
 uniform float daylight=0.8;
@@ -29,5 +30,10 @@ void sky(){
 	col+=vec3(1.0,0.77,0.47)*pow(s,70.0)*0.16*(1.0-overcast*0.7);
 	col=mix(col,vec3(1.0,0.93,0.77),smoothstep(0.99952,0.99985,s)*(1.0-overcast));
 	if(dir.y<0.0){col=mix(horizon,vec3(0.18,0.23,0.20),smoothstep(0.0,0.3,-dir.y));}
+	if(winter){
+		vec3 mist=mix(vec3(.71,.775,.815),vec3(.39,.49,.59),pow(h,.76));
+		float silver=dot(photo,vec3(.23,.66,.11));
+		col=mist*(.82+.16*silver+.067*(detail-.5))*(.8+.2*daylight);
+	}
 	COLOR=col;
 }

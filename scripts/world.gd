@@ -39,6 +39,8 @@ var texture_tree: Texture2D
 const Geo=preload("res://scripts/geography.gd")
 var region:=0
 var foliage_sections:=[]
+var crossing:=false
+var far_bank:=false
 var landmarks:Node3D
 
 func shore(x:float) -> float:
@@ -47,8 +49,9 @@ func far_shore(x:float) -> float:
 	return Geo.opposite(region,x)
 
 func height_at(x:float,z:float) -> float:
-	var near:=z-shore(x)
-	var far:=far_shore(x)-z
+	return surface(x,z,z-shore(x),far_shore(x)-z)
+
+func surface(x:float,z:float,near:float,far:float)->float:
 	var h:=maxf(near,far)
 	if h<0.:return h*.32
 	if region==Geo.UZ:
@@ -56,12 +59,23 @@ func height_at(x:float,z:float) -> float:
 		low+=smoothstep(.2,4.,h)*(.10*sin(x*.23+z*.39)+.062*cos(z*.8-x*.32)+.03*sin(x*1.66))
 		# Broken lip of the floodplain and a waterlogged hollow around the willow.
 		low+=smoothstep(.0,.45,h)*(1.-smoothstep(1.3,3.,h))*(.049*sin(x*4.6+z*2.7)+.043*sin(7.*z-x*2.1))
-		if near>0. and x>34. and x<48.:
+		var footway:=Geo.path(x)
+		var cart:=Geo.track(x)
+		if near>0.:
 			low-=.57*Geo.hill(x,41.,2.74)*Geo.hill(h,1.08+.33*sin(x*2.),.72)
-		if near>0. and x> -52.:
-			low=lerpf(low,.685,smoothstep(12.,15.,z)*smoothstep(-52.,-42.,x))
-		var ramp:=(1.-smoothstep(4.9,14.,absf(x-Geo.BRIDGE_X)))*smoothstep(10.5,17.,absf(z+5.))
-		return lerpf(.026+low,3.99,ramp)
+			for center in [-156.,-15.,103.,244.,-299.,325.]:
+				if absf(x-center)<10.:low-=.52*Geo.hill(x,center,3.8)*Geo.hill(h,.76+.42*sin(x*1.6),.61)
+			low-=.074*Geo.hill(near,footway,.42)+.081*Geo.hill(absf(near-cart),.68,.29)
+			low-=.049*Geo.hill(x,Geo.cut(z),.68)*smoothstep(8.,13.,z)
+			if x> -61. and x<225.:
+				var lane:=smoothstep(Geo.STREET+7.,Geo.STREET+12.,z)*smoothstep(-61.,-44.,x)*(1.-smoothstep(200.,225.,x))
+				low=lerpf(low,.685,lane)
+		var ramp:=(1.-smoothstep(4.9,17.,absf(x-Geo.BRIDGE_X)))*smoothstep(10.5,17.,absf(z+5.))
+		var bank_y:=lerpf(.026+low,3.99,ramp)
+		if x>=-77. and x< -40. and absf(z-51.5)<9.:
+			var grade:=lerpf(3.99,.70,smoothstep(-77.,-43.,x))
+			bank_y=lerpf(grade,bank_y,smoothstep(3.8,9.,absf(z-51.5)))
+		return bank_y
 	var scale_h:float=Geo.GRADE[region]
 	var rough:=sin(x*.18+region)*cos(z*.16)*.36+sin(x*.43+z*.23)*.12
 	var hill:=maxf(0.,h-5.)*.036*(1.+sin(x*.048+region))
@@ -146,21 +160,27 @@ func terrain() -> void:
 	mat.set_shader_parameter("grass",Color(0.32,0.43,0.20))
 	mat.set_shader_parameter("region",region)
 	# Strips follow the true edge on both banks. Coarser ground behind the trail.
-	for i in range(-5,5):
+	for i in range(-12 if region==Geo.UZ else -5,12 if region==Geo.UZ else 5):
 		var rows:=[-3.,0.,.4,.8,1.2,1.6,2.,2.5,3.,3.5,4.,5.,6.,7.,8.,9.,10.,11.,12.,13.,14.,15.,16.,17.,18.,19.,20.,21.,22.,24.,26.,28.,30.,34.,38.,44.,52.,64.,80.]
-		if region==Geo.UZ:rows=[-3.,-.3,0.,.18,.36,.56,.78,1.,1.2,1.4,1.6,1.8,2.,2.3,2.6,3.,3.5,4.,5.,6.,7.,8.,9.,10.,11.,12.,13.,14.,15.,16.,17.,18.,19.,20.,21.,22.,24.,26.,28.,30.,34.,38.,44.,52.,64.,80.]
-		ribbon(i*48.,48.,.30 if region==Geo.UZ else .75,rows,false,mat)
-	ribbon(-560.,1120.,.5 if region==Geo.UZ else 2.,[-5.,0.,.7,1.5,2.5,4.,6.,9.,12.,16.,21.,27.,33.,42.,58.,72.,98.],true,mat)
+		if region==Geo.UZ:rows=[-3.,-.3,0.,.18,.36,.56,.78,1.,1.2,1.4,1.6,1.8,2.,2.3,2.6,3.,3.5,4.,4.5,5.,5.5,6.,6.5,7.,7.5,8.,8.5,9.,9.5,10.,11.,12.,13.,14.,15.,16.,17.,18.,19.,20.,21.,22.,24.,26.,28.,30.,34.,38.,40.,42.,44.,46.,48.,50.,52.,54.,56.,58.,60.,62.,64.,74.,86.,110.,150.]
+		ribbon(i*48.,48.,(.375 if abs(i)<4 else .6) if region==Geo.UZ else .75,rows,false,mat)
+	if region==Geo.UZ:
+		for i in range(-12,12):
+			ribbon(i*48.,48.,.6,[-4.,-.3,0.,.35,.8,1.2,1.6,2.,2.6,3.,4.,5.,6.,7.,8.,9.,11.,13.,15.,17.,19.,21.,24.,28.,34.,41.,53.,66.,80.,98.,126.,168.,220.],true,mat)
+		return
+	ribbon(-560.,1120.,2.,[-5.,0.,.7,1.5,2.5,4.,6.,9.,12.,16.,21.,27.,33.,42.,58.,72.,98.],true,mat)
 
 func ribbon(x0:float,width:float,step:float,rows:Array,distant:bool,mat:Material) -> void:
 	var st:=SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for ix in range(roundi(width/step)+1):
 		var x:=x0+ix*step
-		var edge:=far_shore(x) if distant else shore(x)
+		var sz:=shore(x)
+		var fz:=far_shore(x)
+		var edge:=fz if distant else sz
 		for j in range(rows.size()):
 			var z:float=edge+rows[j]*(-1. if distant else 1.)
-			st.add_vertex(Vector3(x,height_at(x,z),z))
+			st.add_vertex(Vector3(x,surface(x,z,z-sz,fz-z),z))
 			if j==0 or ix==0:continue
 			var d:=ix*rows.size()+j
 			var b:=d-rows.size()
@@ -453,7 +473,7 @@ func update_weather(mode:int) -> void:
 	update_time(clock)
 func update_time(hour:float) -> void:
 	clock=hour
-	var key:=2 if weather>0 else (0 if hour<8.5 else (3 if hour>17.5 else 1))
+	var key:=2 if region==Geo.UZ or weather>0 else (0 if hour<8.5 else (3 if hour>17.5 else 1))
 	if key!=sky_id:
 		sky_id=key
 		var sky_tex:=Pack.texture("sky"+str(key),4096)
@@ -464,9 +484,18 @@ func update_time(hour:float) -> void:
 	var day:=clampf(sin((clock-5.0)/15.0*PI),0.10,1.0)
 	sun.light_color=Color(1.0,0.72,0.48).lerp(Color(1.0,0.96,0.90),day)
 	sun.light_energy=(0.50+day*0.66)*(1.0-0.30*weather)
-	if region==Geo.UZ:sun.light_energy*=.83
+	if region==Geo.UZ:
+		env.fog_light_color=Color("abb9be")
+		env.fog_density=[.0051,.0074,.012][weather]
+		env.fog_sky_affect=.26
+		env.ambient_light_color=Color("d4dce4")
+		sun.light_energy*=.38
+		sun.light_color=Color("eee9df")
+		sun.shadow_opacity=.49
+		sky_mat.set_shader_parameter("winter",true)
 	sun.rotation_degrees=Vector3(-8-day*47,152+(clock-6)*11,0)
 	env.ambient_light_energy=(0.46+day*0.19)*(1.0-0.13*weather)
+	if region==Geo.UZ:env.ambient_light_energy=.77+.14*day
 	sky_mat.set_shader_parameter("daylight",day)
 	var direction:=sun.global_transform.basis.z.normalized()
 	sky_mat.set_shader_parameter("sun_direction",direction)
@@ -477,7 +506,7 @@ func move_camera(new_yaw:float,new_pitch:float,new_zoom:float) -> void:
 	yaw=new_yaw
 	pitch=clampf(new_pitch,-1.30,1.15)
 	zoom=clampf(new_zoom,0,1)
-	var floor_y:=height_at(foot.x,foot.y)
+	var floor_y:=4.046 if crossing else height_at(foot.x,foot.y)
 	var dock:=pier_at(foot)
 	if dock.has_area():
 		var entry:=smoothstep(0.,1.24,dock.end.y-foot.y)
@@ -537,6 +566,10 @@ func on_deck() -> bool:
 	return dock.has_area() and foot.y<dock.end.y-1.23
 
 func walk_to(p:Vector2) -> void:
+	if region==Geo.UZ:
+		walk_winter(p)
+		for group in foliage_sections:group[0].visible=absf(foot.x-group[1])<54.
+		return
 	p.x=clampf(p.x,-Geo.LIMIT,Geo.LIMIT)
 	var dock:=pier_at(foot)
 	# Lock the sides only over water. Travel and shore spawns remain free.
@@ -544,31 +577,64 @@ func walk_to(p:Vector2) -> void:
 		p.x=clampf(p.x,dock.position.x+.29,dock.end.x-.29)
 		p.y=maxf(p.y,dock.position.y+.26)
 	elif not pier_at(p).has_area() or p.distance_to(foot)>.8:
-		p.y=clampf(p.y,shore(p.x)+.35,24.15 if region==Geo.UZ and p.x> -46. else shore(p.x)+26.)
+		p.y=clampf(p.y,shore(p.x)+.35,shore(p.x)+26.)
 		for obstacle in trunks:
 			var delta:=p-obstacle
 			if delta.length()<.48:p=obstacle+delta.normalized()*.48
-		p.y=clampf(p.y,shore(p.x)+.35,24.15 if region==Geo.UZ and p.x> -46. else shore(p.x)+26.)
+		p.y=clampf(p.y,shore(p.x)+.35,shore(p.x)+26.)
 	else:
 		dock=pier_at(p)
 		if p.y<dock.end.y-.87:p.x=clampf(p.x,dock.position.x+.29,dock.end.x-.29)
-	if region==Geo.UZ:
-		if p.x> -46.:
-			# The road stays accessible where the river meanders away from it.
-			p.y=clampf(p.y,shore(p.x)+.35,24.15)
-			if p.x>49. and p.x<70. and absf(p.y-15.35)<.46:
-				p.y=15.35+(.47 if foot.y>15.35 else -.47)
-		var dx:=absf(p.x-Geo.BRIDGE_X)
-		if dx<5.4:
-			# Footpath remains open between the river pier and the approach.
-			if foot.y>5.1 and p.y>5.1 and foot.distance_to(p)<.8:
-				p.x=Geo.BRIDGE_X+signf(foot.x-Geo.BRIDGE_X)*5.41
-			else:p.y=clampf(p.y,maxf(1.82,shore(p.x)+.35),5.1)
-		elif dx<8.:
-			p.y=maxf(p.y,maxf(shore(p.x)+.35,lerpf(1.82,shore(p.x)+.35,smoothstep(5.4,8.,dx))))
 	foot=p
 	for group in foliage_sections:
 		group[0].visible=absf(p.x-group[1])<54.
+
+func bank_distance()->float:
+	if crossing:return 99.
+	if far_bank:return far_shore(foot.x)-foot.y
+	return foot.y-shore(foot.x)
+
+func walk_winter(p:Vector2)->void:
+	var limit:=Geo.WINTER_LIMIT
+	p.x=clampf(p.x,-limit,limit)
+	var dx:=absf(p.x-Geo.BRIDGE_X)
+	var local:=p.distance_to(foot)<.9
+	# Two levels at the same XZ. Enter the deck only by its approaches.
+	if not local:crossing=false
+	if crossing:
+		if p.y>13.8 or p.y< -23.8:
+			crossing=false
+			far_bank=p.y<0.
+		else:
+			p.x=clampf(p.x,Geo.BRIDGE_X-4.48,Geo.BRIDGE_X+4.48)
+			foot=p
+			return
+	if local and dx<4.53 and ((not far_bank and foot.y>=13.8 and p.y<=13.8) or (far_bank and foot.y<=-23.8 and p.y>=-23.8)):
+		crossing=true
+		foot=p
+		return
+	for obstacle in trunks:
+		var delta:=p-obstacle
+		if delta.length_squared()<.23:
+			p=obstacle+delta.normalized()*.49
+	p.x=clampf(p.x,-limit,limit)
+	if far_bank:
+		p.y=clampf(p.y,far_shore(p.x)-38.,far_shore(p.x)-.36)
+	else:
+		var stop:=56.1 if p.x> -48. and p.x<195. else 59.
+		p.y=clampf(p.y,shore(p.x)+.35,stop)
+		if p.x>49. and p.x<70. and absf(p.y-47.35)<.46:
+			p.y=47.35+(.47 if foot.y>47.35 else -.47)
+	dx=absf(p.x-Geo.BRIDGE_X)
+	var along:=(-p.y-10.) if far_bank else p.y
+	var old:=(-foot.y-10.) if far_bank else foot.y
+	if dx<5.4 and along<13.8:
+		if local and old>5.1 and along>5.1:
+			p.x=Geo.BRIDGE_X+signf(foot.x-Geo.BRIDGE_X)*5.41
+		elif far_bank:
+			p.y=clampf(p.y,-15.1,minf(-11.82,far_shore(p.x)-.36))
+		else:p.y=clampf(p.y,maxf(1.82,shore(p.x)+.35),5.1)
+	foot=p
 
 func near_grove() -> void:
 	var bark:=G.gear_mat(2,Color(.25,.21,.16),.95)
@@ -665,15 +731,18 @@ func reed_detail(tint:Color) -> ShaderMaterial:
 	return mat
 
 func section_grass(mesh:Mesh,mat:Material,poses:Array[Transform3D],colors:Array[Color]) -> void:
-	for cell in range(-8,8):
-		var local:Array[Transform3D]=[]
-		var shade:Array[Color]=[]
-		for i in range(poses.size()):
-			if floori(poses[i].origin.x/24.)==cell:
-				local.append(poses[i])
-				shade.append(colors[i])
-		if local.is_empty():continue
-		var batch:=G.batch(self,mesh,mat,local,shade)
+	# Partition once. Iterating every blade for each cell is costly on a long river.
+	var cells:={}
+	for i in range(poses.size()):
+		var cell:=floori(poses[i].origin.x/24.)
+		if not cells.has(cell):
+			var local:Array[Transform3D]=[]
+			var shade:Array[Color]=[]
+			cells[cell]=[local,shade]
+		cells[cell][0].append(poses[i])
+		cells[cell][1].append(colors[i])
+	for cell in cells:
+		var batch:=G.batch(self,mesh,mat,cells[cell][0],cells[cell][1])
 		batch.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		foliage_sections.append([batch,cell*24.+12.])
 

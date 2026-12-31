@@ -331,8 +331,8 @@ func run() -> void:
 			game.world.walk_to(Vector2(x,-400.))
 			if absf(game.world.foot.x-x)>.6 or game.world.foot.y<game.world.shore(game.world.foot.x):safe=false
 		check(safe and game.world.foot.x==180.,"360 m walk "+str(i))
-		game.world.walk_to(Vector2(-400.,-400.))
-		check(game.world.foot.x==-180.,"western limit "+str(i))
+		game.world.walk_to(Vector2(-610.,-400.))
+		check(game.world.foot.x==-S.Geo.extent(i),"western limit "+str(i))
 		for jetty in S.Geo.PIERS[i]:
 			var dx:float=jetty[0]
 			var dz:float=game.world.shore(dx)
@@ -363,11 +363,32 @@ func run() -> void:
 				valid=true
 				break
 		check(valid,"cast from default zoomed river view "+str(peg))
+	game.winter_arrival(450.,true)
+	check(game.world.far_bank and absf(game.world.foot.x-450.)<.6,"remote north landing")
+	var goal_far:=Vector3(450.,.035,game.world.far_shore(450.)+5.)
+	check(game.pick(game.world.camera.unproject_position(goal_far)),"pick from opposite bank")
+	game.winter_arrival(-478.,false)
+	check(not game.world.far_bank and game.world.foot.x< -477.,"west end of winter reach")
+	game.winter_arrival(S.Geo.BRIDGE_X,false,true)
+	check(game.world.crossing and game.world.camera.position.y>5. and game.world.bank_distance()>3.8,"deck above lower passage")
+	for k in range(220):game.world.walk_to(game.world.foot+Vector2.UP*.1)
+	check(game.world.far_bank and not game.world.crossing,"cross to north approach")
+	for k in range(460):game.world.walk_to(game.world.foot+Vector2.DOWN*.1)
+	check(not game.world.far_bank and not game.world.crossing and game.world.foot.y>17.,"cross back to meadow")
+	for side in [true,false]:
+		game.winter_arrival(-480.,side)
+		var walk_ok:=true
+		for j in range(9601):
+			var wx:=-480.+j*.1
+			var wz:float=game.world.far_shore(wx)-1. if side else game.world.shore(wx)+1.
+			game.world.walk_to(Vector2(wx,wz))
+			if game.world.far_bank!=side or game.world.bank_distance()<.25 or not is_finite(game.world.height_at(wx,wz)):walk_ok=false
+		check(walk_ok and game.world.foot.x>=479.,"960 m dry walk side "+str(side))
 	game.to_street()
-	check(game.world.foot.distance_to(Vector2(53.5,18.05))<.1,"street entrance")
+	check(game.world.foot.distance_to(Vector2(53.5,50.05))<.1,"street entrance")
 	for j in range(200):game.world.walk_to(game.world.foot+Vector2.RIGHT*.1)
 	check(game.world.foot.x>73. and game.world.foot.y>17.,"continuous village road")
-	for j in range(500):game.world.walk_to(game.world.foot+Vector2.UP*.1)
+	for j in range(850):game.world.walk_to(game.world.foot+Vector2.UP*.1)
 	check(absf(game.world.foot.y-game.world.shore(game.world.foot.x)-.35)<.08,"meadow leads to the water")
 	game.relocate(0)
 	check(game.world.landmarks.kinds>=1000 and not game.world.on_deck(),"river landmarks and no artificial pier")

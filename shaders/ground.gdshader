@@ -20,14 +20,22 @@ void fragment(){
 	if(CAMERA_POSITION_WORLD.y<0. && w.y<.025){discard;}
 	float coarse=n(w.xz*.35);
 	float wet=1.-smoothstep(.04,.31,w.y+.04*n(w.xz*4.));
+	float worn=0.;
 	float trail=1.-smoothstep(.75,2.25,abs(w.x+.4*sin(w.z*.9)));
 	float blend=smoothstep(.26,.64,w.y+.30*(coarse-.5)+.22*(n(w.xz*4.)-.5)-trail*.58);
 	if(region==9){
 		float d=w.z-texture(bank_edge,vec2((w.x*2.+1024.5)/2048.,.5)).r;
-		float path=abs(d-2.9-.38*sin(w.x*.32))+.21*(coarse-.5)+.09*(n(w.xz*4.)-.5);
-		float broken=.18+.49*n(w.xz*1.1);
-		blend=smoothstep(.03,.37,w.y+.28*(coarse-.5)+.095*(n(w.xz*5.)-.5))*(1.-broken*(1.-smoothstep(.18,.73,path)));
-		if(w.x> -41. && abs(w.z-19.5)<3.02+coarse*.48)blend*=.25;
+		float x=w.x;
+		float way=1.65+.37*sin(x*.32)+.64*cos(.135*x)+3.6*exp(-pow(abs((x-41.)/6.),2.))+1.6*exp(-pow(abs((x-137.)/8.),2.));
+		float track=5.4+3.1*pow(abs(sin(x*.049+.5)),2.)+.54*sin(.14*x)+2.4*exp(-pow(abs((x-61.)/15.),2.));
+		float crossroad=abs(x-44.+.34*(w.z-10.)-1.61*sin(w.z*.23));
+		float fuzz=(n(w.xz*4.)-.5)*.2+(coarse-.5)*.34;
+		float wheel=abs(abs(d-track)-.68);
+		worn=max(1.-smoothstep(.085,.32,wheel+fuzz),1.-smoothstep(.07,.49,abs(d-way)+fuzz));
+		worn=max(worn,(1.-smoothstep(.2,.82,crossroad+fuzz))*smoothstep(4.,9.,w.z)*(1.-smoothstep(46.,49.,w.z)));
+		worn=max(worn,(1.-smoothstep(.1,.48,abs(w.z-46.+.4*sin(x*.2))+fuzz))*smoothstep(-52.,-38.,x)*(1.-smoothstep(192.,206.,x)));
+		blend=smoothstep(.03,.37,w.y+.28*(coarse-.5)+.095*(n(w.xz*5.)-.5))*(1.-.81*worn);
+		if(w.x> -41. && abs(w.z-51.5)<3.02+coarse*.48)blend*=.25;
 	}
 	vec2 a=w.xz/3.7;
 	vec2 b=w.xz/3.15;
@@ -58,6 +66,14 @@ void fragment(){
 	if(region==9){
 		SPECULAR=.085;
 		ROUGHNESS=max(ROUGHNESS,.79);
-		ALBEDO*=1.-.32*wet;
+		vec3 straw=vec3(.49,.37,.217)*(.5+dot(ALBEDO,vec3(.7,1.,.6)));
+		float streaks=n(w.xz*vec2(4.,48.)+vec2(0.,coarse*14.));
+		ALBEDO=mix(ALBEDO*.53,straw*(.59+.47*streaks),blend*.81)*(1.-.55*wet);
+		ALBEDO*=1.-.47*worn;
+		float crust=n(w.xz*.61)*.43+n(w.xz*2.7)*.23+n(w.xz*8.)*.16+streaks*.18;
+		float snow=smoothstep(.513,.602,crust-.16*worn)*smoothstep(.12,.42,w.y)*(1.-.87*wet);
+		snow*=smoothstep(4.6,6.2,abs(w.x+81.));
+		ALBEDO=mix(ALBEDO,vec3(.84,.9,.98)*(.85+.16*n(w.xz*41.)),snow);
+		ROUGHNESS=mix(.97,.57,worn);
 	}
 }

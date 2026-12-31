@@ -3,6 +3,22 @@ extends RefCounted
 const UZ:=9
 const BRIDGE_X:=-81.
 const LIMIT:=180.
+const WINTER_LIMIT:=480.
+const STREET:=32.
+static func extent(id:int)->float:
+	return WINTER_LIMIT if id==UZ else LIMIT
+
+# Distance from the bank to each tread. Keep the two lines together where
+# the trodden path merges into the cart track.
+static func track(x:float)->float:
+	return 5.4+3.1*pow(sin(x*.049+.5),2.)+.54*sin(.14*x)+2.4*hill(x,61.,15.)
+
+static func path(x:float)->float:
+	return 1.65+.37*sin(x*.32)+.64*cos(.135*x)+3.6*hill(x,41.,6.)+1.6*hill(x,137.,8.)
+
+static func cut(z:float)->float:
+	return 44.-.34*(z-10.)+1.61*sin(z*.23)
+
 const PEG_X:=[-48.,0.,48.,-168.,-108.,108.,168.]
 const ORDER:=[3,4,0,1,2,5,6]
 const NAMES:=[
@@ -27,7 +43,7 @@ const HINT:=[
 	"Острова и паруса у Браслава. На выходе из бухты попробуй виброхвост.",
 	"Мост и старый город на высоком берегу. Ищи жереха на быстрой струе.",
 	"Утренний лес, мостки и кувшинки. Лёгкий крэнк проведи вдоль травы.",
-	"Крупная рыба часто берёт на границе камыша и за мостом. С улицы спускайся через луг к реке."]
+	"Оттепель. С улицы сверни на тропу у треноги. По мосту можно перейти на другой берег. Крупную рыбу ищи у камыша."]
 const BASE:=[208.,158.,85.,430.,85.,61.,245.,116.,280.,11.]
 const FOG:=[.0019,.002,.0035,.0029,.0014,.0042,.002,.0012,.0017,.0025]
 const SKY_TURN:=[.03,.26,.54,.67,.85,.39,.6,.19,.78,.08]
@@ -64,6 +80,12 @@ const UZ_NEAR:=[-5.,-3.,6.,11.,6.,-3.,-4.,1.24,2.1,-1.7,3.8,5.6,1.,-5.,-12.,-13.
 const UZ_WIDTH:=[10.,8.,9.,14.,12.,10.,11.,10.,9.,10.,11.,14.,11.,9.,9.,12.,10.,8.,10.,14.,11.,9.,12.]
 
 static func channel(profile:Array,x:float) -> float:
+	if absf(x)>180.:
+		var side:=signf(x)
+		var d:=absf(x)-180.
+		var edge:float=profile[20 if side>0. else 2]
+		if profile[0]>0.:return edge+2.35*sin(.059*d)+1.55*sin(.139*d)
+		return edge+side*(7.4*sin(d*.037)+3.75*sin(d*.076)+1.2*sin(d*.129))
 	var t:=clampf(11.+x/20.,1.,19.9999)
 	var i:=floori(t)
 	return cubic_interpolate(profile[i],profile[i+1],profile[i-1],profile[i+2],t-i)

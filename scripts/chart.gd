@@ -2,34 +2,86 @@ extends Control
 const Geo=preload("res://scripts/geography.gd")
 var region:=0
 var here:=0.
+var here_z:=0.
+signal winter_move(x:float, other:bool)
 var active:=false
 signal selected(index:int)
 const PAD:=34.
 
 func plot(x:float,z:float) -> Vector2:
-	if region==Geo.UZ:return Vector2(PAD+(size.x-2.*PAD)*(x+180.)/360.,size.y*.68+z*2.35)
+	if region==Geo.UZ:return Vector2(PAD+(size.x-2.*PAD)*(x+480.)/960.,size.y*.55+z*1.1)
 	return Vector2(PAD+(size.x-2.*PAD)*(x+180.)/360.,size.y*.63+z*1.35)
 
 func _gui_input(e:InputEvent) -> void:
+	if region==Geo.UZ and ((e is InputEventScreenTouch and e.pressed) or (e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_LEFT)):
+		var pos:Vector2=e.position
+		accept_event()
+		for j in range(7):
+			var id:int=Geo.ORDER[j]
+			if pos.distance_to(pin(j))<16.:
+				selected.emit(id)
+				return
+		var m:=clampf((pos.x-PAD)/(size.x-2.*PAD)*960.-480.,-480.,480.)
+		winter_move.emit(m,pos.y<plot(m,(Geo.coast(region,m)+Geo.opposite(region,m))*.5).y)
+		return
 	if e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_LEFT:
 		var x:float=(e.position.x-PAD)/(size.x-2.*PAD)*360.-180.
 		selected.emit(Geo.nearest(x))
 		accept_event()
 
+func pin(j:int)->Vector2:
+	return Vector2(size.x*.5+(j-3)*45.,34.)
+
+func winter_chart()->void:
+	draw_rect(Rect2(Vector2.ZERO,size),Color("3c5056"))
+	var banks:=PackedVector2Array()
+	var track:=PackedVector2Array()
+	var way:=PackedVector2Array()
+	for i in range(481):
+		var x:float=(size.x*i/480.-PAD)/(size.x-2.*PAD)*960.-480.
+		var z:=Geo.coast(region,x)
+		banks.append(plot(x,z))
+		track.append(plot(x,z+Geo.track(x)))
+		way.append(plot(x,z+Geo.path(x)))
+	for i in range(480,-1,-1):
+		var x:float=(size.x*i/480.-PAD)/(size.x-2.*PAD)*960.-480.
+		banks.append(plot(x,Geo.opposite(region,x)))
+	draw_colored_polygon(banks,Color("79bdd4"))
+	draw_polyline(track,Color("cbba98"),1.7,true)
+	draw_polyline(way,Color("94a299"),1.,true)
+	draw_line(plot(-42.,51.),plot(191.,51.),Color("c4d2d7"),5.)
+	draw_line(plot(58.,51.),plot(58.,65.),Color("c4d2d7"),4.)
+	draw_line(plot(-81.,-65.),plot(-81.,66.),Color("c4d2d7"),7.)
+	for x in [-35.,-14.,8.,28.,44.,74.,93.,110.,129.,149.,170.]:
+		draw_rect(Rect2(plot(x,57.),Vector2(7.,5.)),Color("eaac69"))
+	var trail:=PackedVector2Array()
+	for j in range(9,49):trail.append(plot(Geo.cut(j),j))
+	draw_polyline(trail,Color("cebda7"),2.,true)
+	var font:=ThemeDB.fallback_font
+	for j in range(7):
+		var x:float=Geo.PEG_X[Geo.ORDER[j]]
+		var pt:=plot(x,Geo.coast(region,x))
+		draw_line(pin(j),pt,Color("e7eeed"),1.2,true)
+		draw_circle(pt,2.7,Color.WHITE)
+		draw_circle(pin(j),14.,Color("ebefed"),true,-1.,true)
+		draw_string(font,pin(j)+Vector2(-13.,5.),str(j+1),HORIZONTAL_ALIGNMENT_CENTER,26,15,Color("253936"))
+	if active:
+		var spot:=plot(here,here_z)
+		draw_circle(spot,8.,Color("172727"))
+		draw_circle(spot,5.,Color("ceff70"))
+	draw_string(font,Vector2(13.,24.),"УЗДЯНКА   /   960 м",HORIZONTAL_ALIGNMENT_LEFT,170,15,Color.WHITE)
+	draw_string(font,Vector2(13.,size.y-12.),"0 м",HORIZONTAL_ALIGNMENT_LEFT,54,15,Color.WHITE)
+	draw_string(font,Vector2(size.x-64.,size.y-12.),"960 м",HORIZONTAL_ALIGNMENT_LEFT,60,15,Color.WHITE)
+
 func _draw() -> void:
+	if region==Geo.UZ:
+		winter_chart()
+		return
 	draw_rect(Rect2(Vector2.ZERO,size),Color("13383f"))
 	for i in range(22):
 		draw_line(Vector2(i*40.,0.),Vector2(i*40.,size.y),Color(1,1,1,.04))
 	for i in range(7):
 		draw_line(Vector2(0,i*40.),Vector2(size.x,i*40.),Color(1,1,1,.04))
-	if region==Geo.UZ:
-		var outer:=PackedVector2Array()
-		for i in range(161):
-			var m:float=(size.x*i/160.-PAD)/(size.x-2.*PAD)*360.-180.
-			outer.append(plot(m,Geo.opposite(region,m)))
-		outer.append(Vector2(size.x,0))
-		outer.append(Vector2.ZERO)
-		draw_colored_polygon(outer,Color("3a5240"))
 	var contours:=[5.,2.,0.] if region==Geo.UZ else [28.,17.,9.,3.,0.]
 	for contour in contours:
 		var points:=PackedVector2Array()
@@ -43,19 +95,6 @@ func _draw() -> void:
 			points.append(size)
 			points.append(Vector2(0,size.y))
 			draw_colored_polygon(points,Color("3a5240"))
-	if region==Geo.UZ:
-		var px:=plot(Geo.BRIDGE_X,0.).x
-		draw_line(Vector2(px,0),Vector2(px,size.y),Color("b1b1a1"),13.)
-		draw_dashed_line(Vector2(px,0),Vector2(px,size.y),Color("fffbdf"),1.5,6.)
-		draw_string(ThemeDB.fallback_font,Vector2(px-20,size.y-10),"мост",HORIZONTAL_ALIGNMENT_LEFT,60,15,Color.WHITE)
-		for j in range(9):
-			var x:=plot(j*18.-10.,0.).x
-			draw_rect(Rect2(x,11.+j%3*3.,11.,7.),Color("cfad80"))
-		draw_rect(Rect2(plot(91.,0.).x-18.,27.,36.,9.),Color("b1bdba"))
-		var y:=size.y-12.
-		draw_line(Vector2(plot(-40.,0.).x,y),Vector2(size.x,y),Color("81917f"),4.)
-		draw_line(Vector2(plot(58.,0.).x,y),Vector2(plot(58.,0.).x,size.y),Color("81917f"),4.)
-		draw_string(ThemeDB.fallback_font,Vector2(plot(58.,0.).x-20.,y-4.),"улица",HORIZONTAL_ALIGNMENT_LEFT,80,14,Color.WHITE)
 	for dock in Geo.PIERS[region]:
 		var start:=plot(dock[0],Geo.coast(region,dock[0]))
 		draw_line(start,start+Vector2.UP*dock[1]*1.35,Color("d9b786"),3.,true)

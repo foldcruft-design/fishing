@@ -81,6 +81,8 @@ func relocate(peg:int) -> void:
 	sim.last_lake=sim.location
 	sim.last_peg=peg
 	sim.save()
+	world.far_bank=false
+	world.crossing=false
 	world.walk_to(Vector2(x,world.shore(x)+1.2))
 	if sim.location==Geo.UZ:
 		yaw=[1.34,-.88,-.39,.025,-1.29,-1.17,-.28][peg]
@@ -113,9 +115,31 @@ func tell(msg:String) -> void:
 	ui.toast.text=msg
 	toast_until=clock+3.45
 
+func winter_arrival(x:float,other:bool,deck:=false)->void:
+	if not session or sim.location!=Geo.UZ or sim.state!=sim.State.READY:return
+	relocate(Geo.nearest(x))
+	if deck:
+		world.crossing=true
+		world.far_bank=false
+		world.foot=Vector2(Geo.BRIDGE_X+3.32,-5.)
+		yaw=-1.52
+		pitch=-.155
+	else:
+		if absf(x-Geo.BRIDGE_X)<8.:x=Geo.BRIDGE_X+9.
+		world.far_bank=other
+		world.foot=Vector2(x,world.far_shore(x)-1.12 if other else world.shore(x)+1.2)
+		yaw=PI if other else 0.
+		pitch=-.093
+	world.walk_to(world.foot)
+	world.move_camera(yaw,pitch,0.)
+	gear.yaw_state=yaw+.29
+	visual(.016)
+	world.update_reflection()
+	tell("Спустись с моста к воде для заброса." if deck else "Коснись воды и дважды нажми на метку.")
+
 func to_street() -> void:
 	if not session or sim.location!=Geo.UZ or sim.state!=sim.State.READY:return
-	world.walk_to(Vector2(53.5,18.05))
+	world.walk_to(Vector2(53.5,50.05))
 	yaw=-1.637
 	pitch=.026
 	selected=false
@@ -125,7 +149,7 @@ func to_street() -> void:
 	world.move_camera(yaw,pitch,0.)
 	visual(.016)
 	world.update_reflection()
-	tell("Слева за деревьями река. К воде можно вернуться через карту.")
+	tell("К реке ведёт тропа у треноги. Поверни налево и пройди за забор.")
 
 func to_pier() -> void:
 	if not session or sim.state!=sim.State.READY:return
@@ -142,6 +166,7 @@ func to_pier() -> void:
 	world.update_reflection()
 
 func edge() -> Vector3:
+	if world.far_bank:return Vector3(world.foot.x,.035,world.far_shore(world.foot.x)+.08)
 	if world.on_deck():return Vector3(world.foot.x,.035,minf(world.foot.y,world.shore(world.foot.x)-.08))
 	return Vector3(world.foot.x,.035,world.shore(world.foot.x)-.08)
 
@@ -177,7 +202,7 @@ func pick(p:Vector2) -> bool:
 		return false
 	var hit:=start+ray*((.035-start.y)/ray.y)
 	var d:=hit.distance_to(edge())
-	if world.foot.y-world.shore(world.foot.x)>3.8:
+	if world.bank_distance()>3.8:
 		tell("Подойди ближе к кромке воды.")
 		return false
 	if hit.z>=world.shore(hit.x)-.24 or hit.z<=world.far_shore(hit.x)+.3 or d<2.:
@@ -196,7 +221,7 @@ func pick(p:Vector2) -> bool:
 	return true
 
 func can_retarget() -> bool:
-	return previous_target.is_finite() and previous_target.distance_to(edge())<=sim.limit() and previous_target.distance_to(edge())>=2. and world.foot.y-world.shore(world.foot.x)<3.8
+	return previous_target.is_finite() and previous_target.distance_to(edge())<=sim.limit() and previous_target.distance_to(edge())>=2. and world.bank_distance()<3.8
 
 func retarget() -> void:
 	if not can_retarget() or sim.state!=sim.State.READY:return
@@ -255,8 +280,10 @@ func _physics_process(dt:float) -> void:
 			var step:Vector2=motion*dt
 			# Strafe along the waterline when facing open water; diagonal input still leaves the bank.
 			var steer:Vector2=keys+ui.stick.axis
-			if not world.on_deck() and absf(steer.y)<.13 and absf(steer.x)>.35 and absf(yaw)<.85 and world.foot.y-world.shore(world.foot.x)<3.6:
+			if not world.far_bank and not world.on_deck() and absf(steer.y)<.13 and absf(steer.x)>.35 and absf(yaw)<.85 and world.bank_distance()<3.6:
 				step.y=world.shore(world.foot.x+step.x)-world.shore(world.foot.x)
+			if world.far_bank and absf(steer.y)<.13 and absf(steer.x)>.35 and cos(yaw)<-.66 and world.bank_distance()<3.6:
+				step.y=world.far_shore(world.foot.x+step.x)-world.far_shore(world.foot.x)
 			world.walk_to(world.foot+step)
 			sim.last_peg=Geo.nearest(world.foot.x)
 			stride+=dt*minf(4.,motion.length())*4.7

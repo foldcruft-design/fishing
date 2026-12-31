@@ -23,7 +23,10 @@ void fragment(){
 	}
 	ALPHA=leaf.a;
 	ALPHA_SCISSOR_THRESHOLD=.269;
-	ALBEDO=leaf.rgb*shade;
+	float l=dot(leaf.rgb*shade,vec3(.31,.56,.13));
+	vec3 straw=mix(vec3(.64,.48,.33),vec3(.96,.80,.58),smoothstep(.09,.47,l));
+	ALBEDO=straw*(l*.96+.041);
+	if(volume)ALBEDO*=.85;
 	ROUGHNESS=.86;
 	SPECULAR=.12;
 	BACKLIGHT=ALBEDO*.17;

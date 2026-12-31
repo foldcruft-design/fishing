@@ -61,7 +61,7 @@ func run() -> void:
 	game.to_street()
 	game.toggle_lens()
 	await shot("uz-street")
-	game.world.walk_to(Vector2(45.,17.65))
+	game.world.walk_to(Vector2(45.,49.65))
 	game.yaw=1.39
 	game.pitch=-.068
 	game.world.move_camera(game.yaw,game.pitch,1.)
@@ -78,6 +78,19 @@ func run() -> void:
 	game.world.move_camera(game.yaw,game.pitch,0.)
 	game.world.update_reflection()
 	await shot("uz-bend")
+	for desc in [[-141.,1.22,-.92,-.073,"track"],[102.,1.46,-1.34,-.063,"wires"],[6.,1.22,-.98,-.055,"house"],[270.,1.63,1.04,-.083,"reach"]]:
+		var px:float=desc[0]
+		var offset:float=desc[1] if px!=102. else preload("res://scripts/geography.gd").track(px)
+		game.world.walk_to(Vector2(px,game.world.shore(px)+offset))
+		game.yaw=desc[2]
+		game.pitch=desc[3]
+		game.world.move_camera(game.yaw,game.pitch,0.)
+		game.world.update_reflection()
+		await shot("uz-"+desc[4])
+	game.winter_arrival(-81.,false,true)
+	await shot("uz-cross")
+	game.winter_arrival(18.,true)
+	await shot("uz-far")
 	game.relocate(1)
 	game.gear.visible=true
 	game.ui.hud.visible=true

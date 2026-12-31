@@ -1,5 +1,5 @@
 extends RefCounted
-# Summer study of the river from the bridge to the small settlement.
+# Winter study of the river from the bridge to the small settlement.
 # Coordinates are local to the game. Z decreases across the channel.
 const Geo=preload("res://scripts/geography.gd")
 const G=preload("res://scripts/geom.gd")
@@ -8,12 +8,15 @@ var scene:Node3D
 var bank:Node3D
 var rng:RandomNumberGenerator
 var frame:=Transform3D.IDENTITY
+var woods=preload("res://scripts/winter_trees.gd").new()
 var ends:=SurfaceTool.new()
 
 func populate(parent:Node3D) -> void:
 	scene=parent
 	bank=parent.bank
 	rng=parent.rng
+	woods.bank=bank
+	woods.r.seed=23261
 	ends.begin(Mesh.PRIMITIVE_TRIANGLES)
 	bridge()
 	settlement()
@@ -22,6 +25,7 @@ func populate(parent:Node3D) -> void:
 	village_lane()
 	hollow()
 	shore_plants()
+	woods.finish(scene)
 	var m:=G.mat(Color.WHITE)
 	m.vertex_color_use_as_albedo=true
 	m.cull_mode=BaseMaterial3D.CULL_DISABLED
@@ -198,8 +202,32 @@ func settlement() -> void:
 	frame=Transform3D.IDENTITY
 
 func overhead() -> void:
+	var prior_top:=Vector3.ZERO
+	for x in [-364.,-317.,-273.,-231.,-192.,-152.,-110.,-56.,-9.,36.,81.,122.,156.]:
+		var z:float=bank.shore(x)+Geo.track(x)+5.65
+		if x==156.:z=6.6
+		var base:=Vector3(x,bank.height_at(x,z)-.1,z)
+		var top:=base+Vector3(.08,7.65,.18)
+		if x!=156.:
+			rod(base,top,.18,Color("443831"))
+			bank.trunks.append(Vector2(x,z))
+			box(base+Vector3.UP*.43,.24,1.07,.23,Color("797166"))
+		if x==36.:
+			rod(top-Vector3.UP*.72,base+Vector3(1.42,0,.81),.17,Color("4d4237"))
+		for k in range(3):
+			var off:=Vector3(0.,-.19*k,.33 if k==1 else -.28)
+			rod(top-Vector3.UP*.19*k,top+off,.033,Color("343339"))
+			rod(top+off,top+off+Vector3.UP*.124,.093,Color("676963"))
+			if prior_top!=Vector3.ZERO:
+				var previous:=prior_top+off
+				for j in range(1,13):
+					var f:=j/12.
+					var p:=prior_top.lerp(top,f)+off-Vector3.UP*3.35*f*(1.-f)
+					rod(previous,p,.023,Color("282629"))
+					previous=p
+		prior_top=top
 	var last:=Vector3.ZERO
-	for pos in [Vector2(65,-110),Vector2(101,-65),Vector2(142,-38),Vector2(156,6.6),Vector2(160,23.64)]:
+	for pos in [Vector2(65,-110),Vector2(101,-65),Vector2(142,-38),Vector2(156,6.6),Vector2(160,55.64)]:
 		var foot:=Vector3(pos.x,bank.height_at(pos.x,pos.y),pos.y)
 		var top:=foot+Vector3.UP*8.46
 		var wood:=Color("534535")
@@ -226,61 +254,36 @@ func overhead() -> void:
 		last=top
 
 func groves() -> void:
-	# Leave the open floodplain and the view to the shed clear. Layer the
-	# silhouettes behind the village instead of planting a wall by the water.
-	for i in range(85):
-		var x:=rng.randf_range(-375.,375.)
-		var h:=rng.randf_range(6.,13.)
-		var z:=rng.randf_range(-197.,-144.) if i%2==0 else rng.randf_range(56.,84.)
-		if absf(x-X)>12.:scene.cluster(2,x,z,h,h*1.52,rng.randf_range(.4,.71))
-	for group in [[-192,-42,10],[-140,-47,8],[-106,-65,9],[-91,25,11],[-67,-41,9],[-64,39,13],[-33,-85,8],[-14,-75,10],[13,-52,8],[37,-79,6],[66,-102,6],[126,-95,7],[147,-93,5],[178,-92,8],[213,-86,10],[145,48,12],[15,45,11]]:
-		var x:float=group[0]
-		var z:float=group[1]
-		var h:float=group[2]
-		for k in range(3):
-			var a:=k*PI/3.
-			scene.cluster(1 if k==1 and x< -40 else 2,x+sin(a)*2.,z+cos(a)*1.3,h*(1.-k*.09),h*rng.randf_range(.78,1.31),rng.randf_range(.56,.82),a)
-		for j in range(5):
-			scene.cluster(2,x+rng.randf_range(-9.,9.),z+3.,rng.randf_range(1.7,3.8),5.2,.53,.2*j)
-	# Curved ends of the fishing reach close against distant river woods.
-	for side in [-1,1]:
-		for i in range(56):
-			var x:float=side*rng.randf_range(221.,276.)
-			var z:=rng.randf_range(-102.,75.)
-			var h:=rng.randf_range(5.,12.)
-			scene.cluster(2,x,z,h,h*1.47,rng.randf_range(.41,.70),1.55)
-	for pos in [Vector2(-94.,16.),Vector2(-93.,-28.),Vector2(-72.,-36.),Vector2(214.,-81.),Vector2(179.,42.)]:
-		for a in [0.,1.02,2.17]:
-			scene.cluster(1 if pos.x< -85. else 2,pos.x,pos.y,12.,14.,.72,a)
-	for j in range(69):
-		var x:=rng.randf_range(-209.,-131.)
-		scene.cluster(2,x,rng.randf_range(-51.,-34.),rng.randf_range(3.,6.3),8.,.54,rng.randf()*.7)
-	# Broken stretches of willows and low bushes along the outer loops.
-	for x in [-183.,-140.,-116.,-94.,-36.,87.]:
-		var z:float=bank.far_shore(x)-rng.randf_range(5.5,12.)
-		var h:=rng.randf_range(5.,9.)
-		for a in [0.,1.16,2.14]:scene.cluster(1,x,z,h,h*1.26,.68,a)
-		for j in range(9):scene.cluster(2,x+rng.randf_range(-5.,5.),z+3.,2.8,4.,.55,rng.randf()*PI)
+	# Open fields, groups of alder and the rounded willow silhouettes by the span.
+	for j in range(510):
+		var x:=rng.randf_range(-555.,555.)
+		var z:=rng.randf_range(-149.,-84.) if j%2==0 else rng.randf_range(79.,103.)
+		if absf(x-X)<9. or (x> -40. and x<170. and z<0. and z> -125.):continue
+		var h:=rng.randf_range(7.,19.)
+		woods.plant(x,z,h,h*rng.randf_range(.73,1.3),j%3,false)
+	for location in [[-103.,19.,12.],[-92.,-30.,11.],[-68.,-38.,10.],[-94.,28.,9.],[-114.,-49.,10.],[-136.,18.,7.],[21.,-61.,9.],[48.,-75.,12.],[123.,-85.,8.],[205.,-85.,13.],[-7.,-67.,8.],[140.,32.,6.],[59.,17.,6.],[246.,22.,11.],[-243.,23.,13.],[339.,43.,11.],[-363.,-28.,12.]]:
+		var x:float=location[0]
+		var z:float=location[1]
+		var h:float=location[2]
+		woods.plant(x,z,h,h*1.14,0,true)
+		for j in range(3):
+			woods.plant(x+rng.randf_range(-4.,4.),z+rng.randf_range(-3.,3.),h*rng.randf_range(.36,1.1),h*.88,j%3,false)
+	for i in range(345):
+		var x:=rng.randf_range(-516.,516.)
+		if absf(x-X)<12. or (x> -25. and x<155.):continue
+		var z:float=bank.far_shore(x)-rng.randf_range(22.,44.)
+		var h:=rng.randf_range(2.,6.)
+		woods.plant(x,z,h,h*1.8,2,false)
+	for x in [-468.,-413.,-368.,-257.,-194.,-162.,-122.,-91.,-37.,-17.,14.,55.,109.,164.,202.,277.,325.,404.,451.]:
+		var z:float=bank.shore(x)+rng.randf_range(11.,16.)
+		for j in range(3):woods.plant(x+j*1.38,z+cos(j),rng.randf_range(1.7,3.8),3.7,2,true)
+	for j in range(56):
+		var x:=rng.randf_range(-475.,475.)
+		if absf(x-X)>13. and absf(x)>196.:
+			woods.plant(x,bank.far_shore(x)-rng.randf_range(4.,15.),rng.randf_range(4.,10.),6.,j%3,true)
 
 func shore_plants() -> void:
 	preload("res://scripts/marsh.gd").new().grow(bank)
-	# Short floating leaf margins, never a carpet across the casting lanes.
-	var leaves:Array[Transform3D]=[]
-	var pad:=CylinderMesh.new()
-	pad.height=.008
-	pad.bottom_radius=.11
-	pad.top_radius=.11
-	pad.radial_segments=12
-	for x0 in [-171.,-141.,-125.,-45.,-33.,-14.,6.,39.,68.,75.,98.,110.,131.,163.]:
-		for i in range(27):
-			var x:float=x0+rng.randf_range(-2.2,2.2)
-			var z:float=bank.far_shore(x)+rng.randf_range(.18,1.36)
-			var size:=rng.randf_range(.44,1.1)
-			leaves.append(Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled_local(Vector3(size,1.,size*.82)),Vector3(x,.038+rng.randf()*.007,z)))
-	var water_leaf:=ShaderMaterial.new()
-	water_leaf.shader=preload("res://shaders/river.gdshader")
-	water_leaf.set_shader_parameter("pad",true)
-	G.batch(scene,pad,water_leaf,leaves)
 
 func hollow() -> void:
 	var bark:=Color("59422c")
@@ -296,7 +299,7 @@ func hollow() -> void:
 		for k in range(3):
 			var t:=mid.lerp(tip,.3*k)
 			rod(t,t+side.rotated(Vector3.UP,1.6*k)*.24+Vector3.UP*.34,.007,bark)
-	scene.cluster(2,41.,base.z,1.36,1.57,.70,.9)
+	woods.plant(41.,base.z,1.4,1.51,2,true)
 	var stump:=Vector3(44.2,.35,bank.shore(44.2)+1.58)
 	rod(stump,stump+Vector3(.1,.76,0),.45,bark)
 	rod(stump+Vector3(.1,.76,0),stump+Vector3(.115,.79,0),.34,Color("ce9b58"))
@@ -307,48 +310,34 @@ func hollow() -> void:
 		rod(p,p+Vector3(-.57,.11,.4*sin(i)),.035,bark)
 		last=p
 
-var crowns:Array[Transform3D]=[]
-var crown_colors:Array[Color]=[]
-
 func street_tree(x:float,z:float,h:float) -> void:
-	var p:=Vector3(x,.55,z)
-	bank.trunks.append(Vector2(x,z))
-	var fork:=p+Vector3(.26*sin(x),1.85+cos(x)*.24,-.34)
-	var bark:=Color("4c4031")
-	rod(p,fork,.48,bark)
-	for j in range(5):
-		var a:=Vector3.RIGHT.rotated(Vector3.UP,j*1.257)
-		rod(p+Vector3.UP*.43,p+a*.64,.21,bark)
-	if x<70:rod(p,p.lerp(fork,.56),.49,Color("cbc6af"))
-	for j in range(6):
-		var a:=j*2.39
-		var arm:=Vector3(cos(a),0,sin(a))*h*.23
-		var top:=fork+arm+Vector3.UP*h*rng.randf_range(.22,.39)
-		rod(fork,top,.18,bark)
-		rod(top,top+arm*.46+Vector3.UP,.086,bark)
-		# Use the crown only. A complete tree sprite here would leave a cut trunk in the air.
-		var size:=Vector3(.88*h,.63*h,1.)
-		var b:=Basis(Vector3.UP,a).scaled_local(size)
-		crowns.append(Transform3D(b,top+Vector3.UP*h*.105))
-		var v:=.52+.046*j
-		crown_colors.append(Color(v,v,v*.95))
+	woods.plant(x,z+Geo.STREET,h,h*1.13,0,true)
+	var base:=Vector3(x,.69,z)
+	rod(base,base+Vector3(.06,1.14,-.07),.51,Color("c4bfb4"))
 
 func village_lane() -> void:
 	# Road parallel to the meadow with a side street and an open verge.
+	frame.origin.z=Geo.STREET
 	var road:=Color("555552")
 	var pole:=Color("484137")
 	var silver:=Color("9fa19b")
 	var gate:=Color("2d6c60")
-	box(Vector3(76.,.67,19.5),233.,.128,5.3,road)
+	# Grade down from the bridge road to the asphalt T junction.
+	for i in range(-77,-41):
+		var y0:=lerpf(3.99,.70,smoothstep(-77.,-43.,float(i)))
+		var y1:=lerpf(3.99,.70,smoothstep(-77.,-43.,float(i+1)))
+		box(Vector3(i+.5,(y0+y1)*.5-.018,19.5),1.026,.144,5.3,road,atan(y1-y0))
+	box(Vector3(75.25,.67,19.5),234.5,.128,5.3,road)
 	box(Vector3(58.5,.67,44.32),5.41,.128,44.4,road)
 	for x in [-35.,-14.,8.,28.,44.,74.,93.,110.,129.,149.,170.]:
 		var style:=0 if x==74. else (3 if x==28. else (4 if x==110. else 1))
 		var turn:=PI+rng.randf_range(-.11,.11)
 		if x in [93.,-14.,8.,129.]:turn+=PI*.5
-		cottage(x,34.8+1.3*sin(x),style,turn)
+		cottage(x,34.8+1.3*sin(x)+Geo.STREET,style,turn)
+		frame.origin.z=Geo.STREET
 		if x!=74.:
-			scene.cluster(2,x-7.,28.4,6.1,7.3,.57,.53)
-			scene.cluster(2,x-6.,28.,4.7,5.1,.55,1.54)
+			woods.plant(x-7.,28.4+Geo.STREET,6.1,7.3,1,true)
+			woods.plant(x-6.,28.+Geo.STREET,4.7,5.1,2,false)
 	# Low corrugated lean-to at the end of the ochre cottage.
 	box(Vector3(81.,2.03,31.7),4.8,2.86,6.,Color("566c66"))
 	box(Vector3(81.,3.69,31.7),5.26,.15,6.52,Color("718086"),.13)
@@ -356,9 +345,9 @@ func village_lane() -> void:
 	for j in range(5):box(Vector3(79.4+j*.79,2.62,28.59),.67,.82,.09,Color("2c4547"))
 	for j in range(33):
 		var a:=rng.randf_range(24.,105.)
-		scene.cluster(2,a,13.32,rng.randf_range(1.6,3.8),4.5,.58,rng.randf()*PI)
-	for pos in [Vector2(-39.,19.5),Vector2(185.,19.5),Vector2(57.,63.)]:
-		for i in range(4):scene.cluster(2,pos.x,pos.y,9.,17.,.49,.79*i)
+		woods.plant(a,13.32+Geo.STREET,rng.randf_range(1.6,3.8),4.5,2,true)
+	for pos in [Vector2(197.,19.5),Vector2(57.,63.)]:
+		for i in range(4):woods.plant(pos.x+i*1.5,pos.y+Geo.STREET,9.,14.,i%3,false)
 	for j in range(80):
 		var x:=j*2.76-34.
 		if absf(x-58.5)<4.4:continue
@@ -376,14 +365,6 @@ func village_lane() -> void:
 	for y in [1.01,1.68]:box(Vector3(59.45,y,15.23),21.,.12,.1,pole)
 	for x in [15.,24.,32.,41.,49.,56.,63.,69.,82.,107.,116.,126.,171.]:
 		street_tree(x,13.43,rng.randf_range(6.,9.2))
-	var canopy:=ShaderMaterial.new()
-	canopy.shader=preload("res://shaders/tree.gdshader")
-	canopy.set_shader_parameter("foliage",scene.GROVES)
-	canopy.set_shader_parameter("tile",Vector2(0.,.5))
-	canopy.set_shader_parameter("crown",true)
-	var quad:=QuadMesh.new()
-	quad.size=Vector2.ONE
-	G.batch(scene,quad,canopy,crowns,crown_colors).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# Slim blue-green standpipe and the small tripod above the round cover.
 	var pump:=Vector3(58.65,.73,16.18)
 	rod(pump,pump+Vector3.UP*1.16,.112,gate)
@@ -409,8 +390,8 @@ func village_lane() -> void:
 		rod(foot,top,.201,pole)
 		if x==64. or x==160.:
 			rod(foot+Vector3(1.96,0,0),top-Vector3.UP*1.2,.18,pole)
-			bank.trunks.append(Vector2(x+1.96,foot.z))
-		bank.trunks.append(Vector2(x,foot.z))
+			bank.trunks.append(Vector2(x+1.96,foot.z+Geo.STREET))
+		bank.trunks.append(Vector2(x,foot.z+Geo.STREET))
 		rod(top-Vector3.UP*.48,top+Vector3(0,.04,-1.34),.065,pole)
 		box(top+Vector3(0,.04,-1.53),.24,.132,.63,silver)
 		for k in range(4):
@@ -425,3 +406,5 @@ func village_lane() -> void:
 				rod(last,p,.022,Color("1e2324"))
 				last=p
 		prev=top
+
+	frame=Transform3D.IDENTITY

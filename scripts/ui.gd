@@ -277,6 +277,13 @@ func sync() -> void:
 	zone.text=C.LOCATIONS[s.location].name
 	var peg:=Geo.nearest(game.world.foot.x)
 	status.text=C.PEGS[s.location][peg]+"   ·   "+str(roundi(Geo.LIMIT+game.world.foot.x))+" м   /   360 м"
+	if s.location==Geo.UZ:
+		var part:String=C.PEGS[s.location][peg]
+		if absf(game.world.foot.x)>195.:part="Дальний плёс" if game.world.foot.x>0 else "За излучиной"
+		if game.world.far_bank:part="Дальний берег"
+		if game.world.foot.y>45.:part="Улица"
+		if game.world.crossing:part="На мосту"
+		status.text=part+"   ·   "+str(roundi(Geo.WINTER_LIMIT+game.world.foot.x))+" / 960 м"
 	if game.world.on_deck():status.text="На пирсе    ·    "+C.PEGS[s.location][peg]
 	if game.motion.length()>4.2:status.text="Бег   ·   "+status.text
 	if s.active():status.text=["","","","Проводка","Удар!","Вываживание"][s.state]+"   ·   "+C.REELS[s.reel].size
@@ -483,7 +490,7 @@ func river_tile(v:VBoxContainer,task:bool) -> void:
 	place(cover,b,Vector2.ZERO,Vector2(12,9),Vector2(168,70))
 	var q:Array=C.QUESTS[Geo.UZ]
 	var title:String="Уздянка  ·  "+q[1] if task else "Уздянка"
-	var sub:String=q[2]+"    /    "+C.RODS[q[3]].name if task else "Минская область  ·  Узда     /     7 точек"
+	var sub:String=q[2]+"    /    "+C.RODS[q[3]].name if task else "Зимняя оттепель   /   960 м   ·   оба берега"
 	place(heavy(title,22,LIGHT),b,Vector2.ZERO,Vector2(202,11),Vector2(570,34))
 	place(label(sub,16,MUTED),b,Vector2.ZERO,Vector2(202,47),Vector2(580,27))
 	var action:=heavy("К заданию   →" if task else "Выбрать берег   →",18,GOLD)
@@ -580,7 +587,7 @@ func choose_peg(i:int) -> void:
 	pic.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	pic.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	left.add_child(pic)
-	var desc:=label(Geo.HINT[i],18)
+	var desc:=label(Geo.HINT[i] if i!=Geo.UZ else "Нажми на схеме выше или ниже русла, чтобы перейти на любой берег. Крупную рыбу ищи у моста и камыша.",18)
 	desc.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	left.add_child(desc)
 	var chart:=preload("res://scripts/chart.gd").new()
@@ -589,6 +596,9 @@ func choose_peg(i:int) -> void:
 	if chart.active:chart.here=game.world.foot.x
 	chart.custom_minimum_size.y=167
 	chart.selected.connect(func(idx):enter(i,idx))
+	if i==Geo.UZ:
+		if chart.active:chart.here_z=game.world.foot.y
+		chart.winter_move.connect(func(x,far):enter(i,Geo.nearest(x),false,false,x,far))
 	left.add_child(chart)
 	var names:=PackedStringArray()
 	for id in C.LOCATIONS[i].species:
@@ -603,12 +613,12 @@ func choose_peg(i:int) -> void:
 		var current:bool=chart.active and k==Geo.nearest(chart.here)
 		var dest:=button("  %02d      %s"%[j+1,Geo.NAMES[i][k]],func():enter(i,k),0,56,current or (not chart.active and k==1))
 		dest.alignment=HORIZONTAL_ALIGNMENT_LEFT
-		var dist:=label("Здесь" if current else "%d м"%int(Geo.PEG_X[k]+180.),16,Color("113431") if current or (not chart.active and k==1) else MUTED)
+		var dist:=label("Здесь" if current else "%d м"%int(Geo.PEG_X[k]+Geo.extent(i)),16,Color("113431") if current or (not chart.active and k==1) else MUTED)
 		place(dist,dest,Vector2(1,.5),Vector2(-82,-14),Vector2(78,28))
 		c.add_child(dest)
 	var travel:=hbox(c,9)
 	if i==Geo.UZ:
-		travel.add_child(button("К мосту",func():enter(i,0),115,52))
+		travel.add_child(button("На мост",func():enter(i,0,false,false,Geo.BRIDGE_X,false,true),120,52))
 		travel.add_child(button("Улица",func():enter(i,2,false,true),108,52))
 	else:travel.add_child(button("На пирс",func():enter(i,Geo.nearest(chart.here) if chart.active else 1,true),163,52))
 	var other:=button("Водоёмы",show_locations,0,52)
@@ -958,7 +968,7 @@ func show_catch() -> void:
 	if s.earned:v.add_child(heavy("Медаль   /   "+C.QUESTS[s.location][1],17,GOLD))
 	v.add_child(amber(button("Отпустить",func():game.release(),0,62)))
 
-func enter(id:int,peg:int,pier:=false,street:=false) -> void:
+func enter(id:int,peg:int,pier:=false,street:=false,x:=INF,far_side:=false,deck:=false) -> void:
 	if not game.session or game.sim.location!=id:
 		var wait:=modal_start("loading",1.)
 		var art:=TextureRect.new()
@@ -977,6 +987,7 @@ func enter(id:int,peg:int,pier:=false,street:=false) -> void:
 		game.relocate(peg)
 		resume()
 	else:game.start_session(id,peg)
+	if is_finite(x):game.winter_arrival(x,far_side,deck)
 	if street:game.to_street()
 	if pier:
 		game.to_pier()

@@ -51,7 +51,7 @@ void fragment(){
 		ALBEDO*=.67+.33*smoothstep(2.86,3.8,p.y);
 	}
 	if(uz && abs(p.y-.734)<.002 && p.x> -41.){
-		vec2 q=p.xz;
+		vec2 q=p.xz-vec2(0.,32.);
 		float edge=min(abs(q.y-19.5),q.y>22.14 ? abs(q.x-58.5) : 99.);
 		float gravel=noise(q*135.)*.38+noise(q*28.)*.32+noise(q*.76)*.30;
 		float cracks=1.-smoothstep(.0,.034,abs(noise(q*1.6+noise(q*7.)*.18)-.45));
@@ -61,7 +61,12 @@ void fragment(){
 		ALBEDO*=1.-.3*patch-cracks*fade*.24;
 		ROUGHNESS=.89-.52*patch;
 	}
-	if(uz && p.y>1. && p.z>24. && fade>.0){
+	if(uz && p.y>2.9 && abs(p.x+81.)>5.5){
+		float up=(INV_VIEW_MATRIX*vec4(NORMAL,0.)).y;
+		float frost=smoothstep(.52,.81,up)*smoothstep(.27,.65,noise(p.xz*.53)+.14*noise(p.xz*4.));
+		ALBEDO=mix(ALBEDO,vec3(.73,.79,.84),.69*frost);
+	}
+	if(uz && p.y>1. && p.z>56. && fade>.0){
 		float board=noise(vec2(p.x*.9+p.z*1.2,p.y*76.));
 		ALBEDO*=1.+(board-.5)*.24*fade;
 	}
