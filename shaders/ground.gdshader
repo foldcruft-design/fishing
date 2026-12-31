@@ -55,7 +55,7 @@ void fragment(){
 	if(region==9){
 		float variation=.69+.31*n(w.xz*.19)+.13*n(w.xz*1.1);
 		turf*=vec3(.46,.59,.31)*variation;
-		turf*=.71+.25*n(w.xz*9.)+.21*n(w.xz*vec2(2.2,22.));
+		turf*=.73+.29*n(w.xz*9.)+.17*n(w.xz*vec2(9.2,17.));
 		contact*=.54+.46*smoothstep(4.5,7.2,abs(w.x+81.));
 		soil*=vec3(.76,.71,.64);
 	}
@@ -66,14 +66,23 @@ void fragment(){
 	if(region==9){
 		SPECULAR=.085;
 		ROUGHNESS=max(ROUGHNESS,.79);
-		vec3 straw=vec3(.49,.37,.217)*(.5+dot(ALBEDO,vec3(.7,1.,.6)));
-		float streaks=n(w.xz*vec2(4.,48.)+vec2(0.,coarse*14.));
-		ALBEDO=mix(ALBEDO*.53,straw*(.59+.47*streaks),blend*.81)*(1.-.55*wet);
-		ALBEDO*=1.-.47*worn;
-		float crust=n(w.xz*.61)*.43+n(w.xz*2.7)*.23+n(w.xz*8.)*.16+streaks*.18;
-		float snow=smoothstep(.513,.602,crust-.16*worn)*smoothstep(.12,.42,w.y)*(1.-.87*wet);
+		// Crusted snow follows the hummocks, with fine broken edges on matted stems.
+		vec2 q=w.xz+vec2(coarse,n(w.zx*1.6))*.22;
+		float detail=1.-smoothstep(5.,29.,length(w-CAMERA_POSITION_WORLD));
+		vec2 p=vec2(dot(q,vec2(.82,.57)),dot(q,vec2(-.57,.82)));
+		float fibers=mix(.5,n(p*vec2(12.,69.))*.53+n(vec2(p.x-p.y,p.x+p.y)*vec2(39.,7.))*.47,detail);
+		float grain=mix(.5,n(q*65.),detail);
+		float litter=clamp(dot(turf,vec3(.69,.94,.33)),0.,.65);
+		vec3 straw=mix(vec3(.215,.169,.108),vec3(.49,.381,.235),n(q*1.35));
+		straw*=.24+.77*fibers+.23*grain+1.25*litter;
+		vec3 mud=vec3(.089,.070,.056)+soil*(.28+.32*grain);
+		ALBEDO=mix(mud,straw,blend)*(1.-.49*wet)*contact;
+		ALBEDO*=1.-.24*worn;
+		float crust=n(q*.61)*.41+n(p*2.7)*.23+n(q*9.)*.19+grain*.10+fibers*.07;
+		float snow=smoothstep(.521,.621,crust-.158*worn)*smoothstep(.12,.42,w.y)*(1.-.87*wet);
 		snow*=smoothstep(4.6,6.2,abs(w.x+81.));
-		ALBEDO=mix(ALBEDO,vec3(.84,.9,.98)*(.85+.16*n(w.xz*41.)),snow);
+		vec3 thaw=mix(vec3(.39,.406,.39),vec3(.679,.718,.752),smoothstep(.524,.72,crust));
+		ALBEDO=mix(ALBEDO,thaw*(.8+.23*grain),snow);
 		ROUGHNESS=mix(.97,.57,worn);
 	}
 }

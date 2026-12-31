@@ -23,7 +23,8 @@ func plant(x:float,z:float,h:float,span:float,kind:int,solid:bool) -> void:
 
 func twig(p:Vector2,v:Vector2,thick:float,depth:int) -> void:
 	var end:=p+v
-	var k:=roundi(thick)
+	# Thin new growth, including the twigs seen against the sky.
+	var k:=floori(thick)
 	var n:=ceili(v.length())+1
 	for j in range(n):
 		var center:=Vector2i(p.lerp(end,j/float(n)))
@@ -35,7 +36,7 @@ func twig(p:Vector2,v:Vector2,thick:float,depth:int) -> void:
 	if depth==0:return
 	for i in [-1,1]:
 		var a:float=r.randf_range(.13,.82)*i
-		var d:=v.rotated(a)*r.randf_range(.55,.82)
+		var d:=v.rotated(a)*r.randf_range(.56,.765)
 		d.y-=v.length()*.13
 		twig(end,d,thick*.58,depth-1)
 
@@ -44,12 +45,12 @@ func bare(kind:int) -> ImageTexture:
 	var root:=Vector2(256,499)
 	var base:=104. if kind!=2 else 21.
 	twig(root,Vector2(0,-base),7. if kind!=2 else 3.,0)
-	for j in range(14):
-		var a:=(j/13.-.5)*2.65
-		var v:=Vector2(sin(a)*64.,-cos(a)*76.-19.)
+	for j in range(10):
+		var a:=(j/9.-.5)*2.65
+		var v:=Vector2(sin(a)*59.,-cos(a)*71.-18.)
 		if kind==1:v.x*=.56
-		if kind==2:v.y*=1.24
-		twig(root-Vector2(0,base-3.),v*r.randf_range(.77,1.04),3.2,7)
+		if kind==2:v.y*=1.14
+		twig(root-Vector2(0,base-3.),v*r.randf_range(.77,1.04),2.8,6)
 	ink.fix_alpha_edges()
 	ink.generate_mipmaps()
 	return ImageTexture.create_from_image(ink)
@@ -116,7 +117,7 @@ func finish(parent:Node3D) -> void:
 		far_mat.albedo_texture=bare(i)
 		far_mat.cull_mode=BaseMaterial3D.CULL_DISABLED
 		far_mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-		far_mat.alpha_scissor_threshold=.075
+		far_mat.alpha_scissor_threshold=.175
 		far_mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
 		all.assign(groups[i])
 		G.batch(parent,QuadMesh.new(),far_mat,all).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

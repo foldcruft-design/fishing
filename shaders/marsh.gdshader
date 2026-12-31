@@ -22,10 +22,10 @@ void fragment(){
 		leaf.a*=smoothstep(.0,.18,min(UV.x,1.-UV.x))*smoothstep(.0,.085,1.-UV.y);
 	}
 	ALPHA=leaf.a;
-	ALPHA_SCISSOR_THRESHOLD=.269;
+	ALPHA_SCISSOR_THRESHOLD=.22;
 	float l=dot(leaf.rgb*shade,vec3(.31,.56,.13));
 	vec3 straw=mix(vec3(.64,.48,.33),vec3(.96,.80,.58),smoothstep(.09,.47,l));
-	ALBEDO=straw*(l*.96+.041);
+	ALBEDO=straw*(sqrt(max(l,0.))*.77+.062);
 	if(volume)ALBEDO*=.85;
 	ROUGHNESS=.86;
 	SPECULAR=.12;
